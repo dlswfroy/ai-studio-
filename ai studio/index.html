@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
+  <title>স্টুডিও AI প্রো - ফটো এডিটর ও পাসপোর্ট মেকার</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Hind Siliguri', sans-serif; background: #0f172a; color: #f8fafc; overscroll-behavior: contain; }
+    .checker {
+      background-color: #1e293b;
+      background-image: linear-gradient(45deg, #334155 25%, transparent 25%), linear-gradient(-45deg, #334155 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #334155 75%), linear-gradient(-45deg, transparent 75%, #334155 75%);
+      background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+    .card { background: rgba(30,41,59,.45); border: 1px solid #1e293b; border-radius: .75rem; padding: .5rem; }
+    .sel { width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: .5rem; padding: .3rem .4rem; font-size: 11px; color: #fff; }
+    .sbtn { background: #1e293b; border: 1px solid #334155; border-radius: .4rem; padding: .25rem; font-size: 10px; color: #e2e8f0; }
+    .sbtn:hover { border-color: #3b82f6; }
+    .rng { width: 100%; accent-color: #3b82f6; }
+    .lbl { display: flex; justify-content: space-between; font-size: 10px; color: #94a3b8; }
+    .nbtn { background: #334155; color: #fff; border-radius: .35rem; width: 22px; height: 22px; font-size: 11px; font-weight: 700; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .nbtn:active { background: #3b82f6; }
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    #printArea { display: none; }
+    @media print {
+      body > *:not(#printArea) { display: none !important; }
+      #printArea { display: block !important; position: static !important; width: 100% !important; background: #fff !important; }
+      .print-page-img { width: 100%; height: auto; page-break-after: always; display: block; margin: 0; }
+    }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col">
+
+  <header class="bg-slate-900 border-b border-slate-800 px-2.5 py-2 shrink-0 z-30 flex items-center justify-between gap-1.5">
+    <div class="flex items-center gap-1.5">
+      <button onclick="toggleSidebar()" class="flex items-center gap-1 bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1.5 rounded-xl text-xs font-bold shadow">
+        <span id="toggleBtnIcon">☰</span><span id="toggleBtnText">টুলস</span>
+      </button>
+      <span class="hidden sm:inline text-sm font-bold text-white">স্টুডিও AI প্রো</span>
+    </div>
+    <div class="flex bg-slate-800 p-0.5 rounded-xl border border-slate-700">
+      <button id="tabSingleBtn" onclick="switchTab('single')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white">সিঙ্গেল</button>
+      <button id="tabBatchBtn" onclick="switchTab('batch')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-300 flex items-center gap-1">
+        ব্যাচ ও শিট <span id="batchCountBadge" class="bg-emerald-500 text-slate-950 text-[10px] px-1.5 rounded-full font-bold hidden">0</span>
+      </button>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button id="pwaInstallBtn" onclick="triggerPwaInstall()" class="hidden bg-emerald-500 text-slate-950 px-2 py-1 rounded-lg text-[10px] font-bold shadow">📲 Install</button>
+      <div id="aiStatusPill" class="text-[10px] px-2 py-1 rounded-full bg-slate-800 border border-slate-700 text-amber-300 flex items-center gap-1 shrink-0">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span><span>AI লোড</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="flex-1 flex overflow-hidden relative">
+    <aside id="appSidebar" class="hidden w-[44vw] min-w-[162px] max-w-[198px] lg:w-[198px] bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 z-20 overflow-x-hidden">
+      <div class="px-2 py-2 border-b border-slate-800 flex items-center justify-between bg-slate-950/60 shrink-0">
+        <span id="sidebarTitle" class="text-[11px] font-bold text-white truncate">🎛️ টুলস বার</span>
+        <button onclick="closeSidebar()" class="bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white px-1.5 py-0.5 rounded text-[10px] font-semibold">✕ বন্ধ</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto overflow-x-hidden p-1.5 space-y-2">
+        <div id="singleSidebarContent" class="space-y-2">
+          <div class="card space-y-1.5">
+            <label class="block w-full cursor-pointer bg-blue-600 hover:bg-blue-500 text-white font-semibold py-1.5 rounded-lg text-[11px] text-center">
+              📷 ছবি সিলেক্ট <input type="file" id="singleUpload" accept="image/*" class="hidden" />
+            </label>
+            <button onclick="openCamera()" class="w-full sbtn py-1.5 font-semibold text-[11px]">📸 ক্যামেরা</button>
+          </div>
+
+          <div class="card space-y-2">
+            <div class="flex items-center justify-between">
+              <h2 class="text-[11px] font-bold text-emerald-400">১. ক্রপ ও সাইজ</h2>
+              <label class="flex items-center gap-1 text-[10px] text-slate-300"><input type="checkbox" id="guideCheck" checked onchange="state.showGuide=this.checked; scheduleRender()" /> গাইড</label>
+            </div>
+            <select id="presetSelect" onchange="changePreset(this.value)" class="sel">
+              <option value="40x50">পাসপোর্ট (40×50 mm)</option><option value="45x55">সরকারি (45×55 mm)</option><option value="35x45">শেনজেন (35×45 mm)</option>
+              <option value="20x25">স্ট্যাম্প (20×25 mm)</option><option value="51x51">US/ভারত (51×51 mm)</option><option value="300px">NID (300×300 px)</option>
+              <option value="free">ফ্রি / অরিজিনাল</option><option value="custom">কাস্টম (mm)</option>
+            </select>
+            <div id="customSizeBox" class="hidden grid grid-cols-2 gap-1">
+              <input type="number" id="customW" value="40" min="10" max="300" onchange="onCustomSizeChange()" class="sel" />
+              <input type="number" id="customH" value="50" min="10" max="300" onchange="onCustomSizeChange()" class="sel" />
+            </div>
+            <button id="cropToggleBtn" onclick="toggleCropMode()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold py-1.5 rounded-lg">✂️ ক্রপ টুল চালু</button>
+            <div id="cropActionsSide" class="hidden grid grid-cols-2 gap-1">
+              <button onclick="applyCrop()" class="bg-blue-600 text-white text-[10px] font-bold py-1.5 rounded-lg">✅ ক্রপ</button>
+              <button onclick="cancelCropMode()" class="bg-slate-700 text-slate-200 text-[10px] py-1.5 rounded-lg">✖ বাতিল</button>
+            </div>
+            <button id="undoCropBtn" onclick="undoCrop()" class="hidden w-full sbtn text-amber-300">⟲ ক্রপ ফিরান</button>
+            <div><div class="lbl"><span>জুম</span><span id="zoomVal">100%</span></div><input type="range" id="zoomRange" min="0.3" max="3" step="0.02" value="1" class="rng" oninput="state.zoom=+this.value; el('zoomVal').textContent=Math.round(this.value*100)+'%'; scheduleRender()" /></div>
+            <div class="grid grid-cols-2 gap-1">
+              <button onclick="rotateImg(-90)" class="sbtn">↺ বামে</button><button onclick="rotateImg(90)" class="sbtn">↻ ডানে</button>
+              <button onclick="flipImg()" class="sbtn">⇄ ফ্লিপ</button><button onclick="resetTransform()" class="sbtn">⟲ রিসেট</button>
+            </div>
+            <div class="flex items-center justify-between pt-1 border-t border-slate-800">
+              <label class="flex items-center gap-1 text-[10px] text-slate-300"><input type="checkbox" id="borderCheck" onchange="state.borderEnabled=this.checked; scheduleRender()" /> বর্ডার</label>
+              <input type="color" id="borderColor" value="#ffffff" onchange="state.borderColor=this.value; scheduleRender()" class="w-5 h-5 rounded bg-transparent cursor-pointer" />
+            </div>
+          </div>
+
+          <div class="card space-y-2">
+            <div class="flex items-center justify-between"><h2 class="text-[11px] font-bold text-cyan-400">২. মাথা ও ঘাড় সোজা</h2><button onclick="resetAlignment()" class="text-[10px] text-slate-400">রিসেট</button></div>
+            <button onclick="runAutoStraighten()" class="w-full bg-gradient-to-r from-cyan-600 to-blue-600 text-white text-[10px] font-bold py-1.5 rounded-lg">📐 AI অটো সোজা</button>
+            <p id="alignMsg" class="hidden text-[9px] text-emerald-300 bg-slate-900/70 p-1.5 rounded border border-slate-700"></p>
+            <div><div class="lbl"><span>মাথা (Tilt)</span><span id="tiltVal">0°</span></div><input type="range" id="tiltRange" min="-20" max="20" step="0.5" value="0" class="rng" oninput="updateParam('fineAngle', +this.value, 'tiltVal', '°')" /></div>
+            <div><div class="lbl"><span>ঘাড় ও কাঁধ</span><span id="shoulderVal">0</span></div><input type="range" id="shoulderRange" min="-30" max="30" step="1" value="0" class="rng" oninput="updateParam('shoulderLevel', +this.value, 'shoulderVal', '')" /></div>
+          </div>
+
+          <div class="card space-y-2">
+            <div class="flex items-center justify-between"><h2 class="text-[11px] font-bold text-fuchsia-400">৩. AI কোট-টাই ও ড্রেস</h2><button onclick="resetSuit()" class="text-[10px] text-slate-400">বাদ দিন</button></div>
+            <select id="suitSelect" onchange="selectSuit(this.value)" class="sel">
+              <option value="none">অরিজিনাল ড্রেস (নেই)</option><option value="black_red_tie">কালো কোট + লাল টাই</option><option value="navy_blue_tie">নেভি কোট + নীল টাই</option>
+              <option value="grey_black_tie">গ্রে কোট + কালো টাই</option><option value="black_coat_only">শুধু কালো কোট (টাই ছাড়া)</option><option value="navy_coat_only">শুধু নেভি কোট (টাই ছাড়া)</option>
+              <option value="shirt_tie_only">শুধু সাদা শার্ট + টাই</option><option value="formal_shirt_only">শুধু ফরমাল শার্ট</option><option value="ladies_blazer">মেয়েদের ফরমাল ব্লেজার</option>
+            </select>
+            <button onclick="autoFitSuitWithAI(false)" class="w-full bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white text-[10px] font-bold py-1.5 rounded-lg">👔 AI অটো ম্যাচিং</button>
+            <div id="suitTuningBox" class="hidden space-y-2 pt-1 border-t border-slate-800">
+              <label class="flex items-center gap-1.5 text-[10px] text-slate-300"><input type="checkbox" id="cleanOldClothesCheck" checked onchange="state.cleanOldClothes=this.checked; scheduleRender()" /> AI দিয়ে পুরনো জামা ক্লিন</label>
+              <div><div class="lbl"><span>শুধু কোটের গলা</span><span id="suitNeckVal">100%</span></div><div class="flex items-center gap-1"><button onclick="nudgeSuit('suitNeckW',-0.06,'suitNeckVal','%',1,0.6,1.7)" class="nbtn">-</button><input type="range" id="suitNeckRange" min="0.6" max="1.7" step="0.02" value="1" class="rng" oninput="state.suitNeckW=+this.value; el('suitNeckVal').textContent=Math.round(this.value*100)+'%'; scheduleRender()" /><button onclick="nudgeSuit('suitNeckW',0.06,'suitNeckVal','%',1,0.6,1.7)" class="nbtn">+</button></div></div>
+              <div><div class="lbl"><span>কোটের কলার (২ অংশ)</span><span id="suitLapVal">100%</span></div><div class="flex items-center gap-1"><button onclick="nudgeSuit('suitLapelW',-0.06,'suitLapVal','%',1,0.5,1.65)" class="nbtn">-</button><input type="range" id="suitLapRange" min="0.5" max="1.65" step="0.02" value="1" class="rng" oninput="state.suitLapelW=+this.value; el('suitLapVal').textContent=Math.round(this.value*100)+'%'; scheduleRender()" /><button onclick="nudgeSuit('suitLapelW',0.06,'suitLapVal','%',1,0.5,1.65)" class="nbtn">+</button></div></div>
+              <div><div class="lbl"><span>ড্রেস সাইজ</span><span id="suitScaleVal">100%</span></div><div class="flex items-center gap-1"><button onclick="nudgeSuit('suitScale',-0.04,'suitScaleVal','%',1,0.6,1.6)" class="nbtn">-</button><input type="range" id="suitScaleRange" min="0.6" max="1.6" step="0.02" value="1" class="rng" oninput="state.suitScale=+this.value; el('suitScaleVal').textContent=Math.round(this.value*100)+'%'; scheduleRender()" /><button onclick="nudgeSuit('suitScale',0.04,'suitScaleVal','%',1,0.6,1.6)" class="nbtn">+</button></div></div>
+              <div><div class="lbl"><span>কাঁধ প্রস্থ</span><span id="suitShVal">100%</span></div><div class="flex items-center gap-1"><button onclick="nudgeSuit('suitWidthMod',-0.05,'suitShVal','%',1,0.7,1.4)" class="nbtn">-</button><input type="range" id="suitShRange" min="0.7" max="1.4" step="0.02" value="1" class="rng" oninput="state.suitWidthMod=+this.value; el('suitShVal').textContent=Math.round(this.value*100)+'%'; scheduleRender()" /><button onclick="nudgeSuit('suitWidthMod',0.05,'suitShVal','%',1,0.7,1.4)" class="nbtn">+</button></div></div>
+              <div><div class="lbl"><span>উপর / নিচ</span><span id="suitYVal">0</span></div><div class="flex items-center gap-1"><button onclick="nudgeSuit('suitOffsetY',-4,'suitYVal','',0,-140,140)" class="nbtn">⬆</button><input type="range" id="suitYRange" min="-140" max="140" step="2" value="0" class="rng" oninput="updateParam('suitOffsetY',+this.value,'suitYVal','')" /><button onclick="nudgeSuit('suitOffsetY',4,'suitYVal','',0,-140,140)" class="nbtn">⬇</button></div></div>
+              <div><div class="lbl"><span>বামে / ডানে</span><span id="suitXVal">0</span></div><div class="flex items-center gap-1"><button onclick="nudgeSuit('suitOffsetX',-4,'suitXVal','',0,-120,120)" class="nbtn">⬅</button><input type="range" id="suitXRange" min="-120" max="120" step="2" value="0" class="rng" oninput="updateParam('suitOffsetX',+this.value,'suitXVal','')" /><button onclick="nudgeSuit('suitOffsetX',4,'suitXVal','',0,-120,120)" class="nbtn">➡</button></div></div>
+            </div>
+          </div>
+
+          <div class="card space-y-2">
+            <h2 class="text-[11px] font-bold text-blue-400">৪. AI ব্যাকগ্রাউন্ড</h2>
+            <select id="aiEngineSelect" class="sel"><option value="smart">মাল্টিক্লাস স্মার্ট AI</option><option value="hd">HD স্টুডিও AI (হোস্টেড)</option></select>
+            <button onclick="runSingleAI()" class="w-full bg-gradient-to-r from-indigo-600 to-blue-600 text-white text-[10px] font-bold py-1.5 rounded-lg">✨ AI ব্যাকগ্রাউন্ড রিমুভ</button>
+            <div class="grid grid-cols-2 gap-1"><button onclick="setBg('original')" class="sbtn">অরিজিনাল</button><button onclick="setBg('transparent')" class="sbtn">স্বচ্ছ PNG</button></div>
+            <button onclick="setBg('blur')" class="w-full sbtn">DSLR ব্লার</button>
+            <div class="flex flex-wrap gap-1 pt-0.5 items-center">
+              <button onclick="setBgColor('#2b7de9')" class="w-5 h-5 rounded-full border border-slate-500" style="background:#2b7de9"></button>
+              <button onclick="setBgColor('#87CEEB')" class="w-5 h-5 rounded-full border border-slate-500" style="background:#87CEEB"></button>
+              <button onclick="setBgColor('#ffffff')" class="w-5 h-5 rounded-full border border-slate-500" style="background:#ffffff"></button>
+              <button onclick="setBgColor('#e2e8f0')" class="w-5 h-5 rounded-full border border-slate-500" style="background:#e2e8f0"></button>
+              <button onclick="setBgColor('#1e3a8a')" class="w-5 h-5 rounded-full border border-slate-500" style="background:#1e3a8a"></button>
+              <button onclick="setBgColor('#dc2626')" class="w-5 h-5 rounded-full border border-slate-500" style="background:#dc2626"></button>
+              <input type="color" id="customBgColor" value="#2b7de9" onchange="setBgColor(this.value)" class="w-5 h-5 rounded bg-transparent border-0 cursor-pointer" />
+            </div>
+            <div id="aiTuningBox" class="hidden space-y-1.5 pt-1.5 border-t border-slate-800">
+              <div id="blurSliderBox" class="hidden"><div class="lbl"><span>ব্লার</span><span id="blurVal">14px</span></div><input type="range" id="blurRange" min="2" max="35" value="14" class="rng" oninput="updateParam('blurAmount',+this.value,'blurVal','px')" /></div>
+              <div><div class="lbl"><span>এজ টাইট</span><span id="shrinkVal">1px</span></div><input type="range" id="shrinkRange" min="0" max="4" step="1" value="1" class="rng" oninput="updateMaskSetting('edgeShrink',+this.value,'shrinkVal','px')" /></div>
+              <div><div class="lbl"><span>থ্রেশহোল্ড</span><span id="threshVal">135</span></div><input type="range" id="threshRange" min="40" max="225" value="135" class="rng" oninput="updateMaskSetting('threshold',+this.value,'threshVal')" /></div>
+              <div><div class="lbl"><span>স্মুথনেস</span><span id="featherVal">1</span></div><input type="range" id="featherRange" min="0" max="6" value="1" class="rng" oninput="updateMaskSetting('feather',+this.value,'featherVal')" /></div>
+              <div class="flex items-center justify-between pt-1"><span class="text-[10px] text-slate-400">ব্রাশ:</span><button onclick="clearManualBrush()" class="text-[10px] text-rose-400">রিসেট</button></div>
+              <div class="grid grid-cols-3 gap-1">
+                <button onclick="setTool('move')" id="toolMove" class="py-1 rounded text-[10px] font-semibold bg-blue-600 text-white">মুভ</button>
+                <button onclick="setTool('erase')" id="toolErase" class="sbtn">মুছুন</button><button onclick="setTool('restore')" id="toolRestore" class="sbtn">ফিরান</button>
+              </div>
+              <div id="brushSizeBox" class="hidden"><div class="lbl"><span>সাইজ</span><span id="brushVal">24px</span></div><input type="range" id="brushRange" min="5" max="80" value="24" class="rng" oninput="state.brushSize=+this.value; el('brushVal').textContent=this.value+'px'" /></div>
+            </div>
+          </div>
+
+          <div class="card space-y-1.5">
+            <div class="flex items-center justify-between"><h2 class="text-[11px] font-bold text-amber-400">৫. কালার এডিট</h2><button onclick="resetFilters()" class="text-[10px] text-slate-400">রিসেট</button></div>
+            <button onclick="autoEnhance()" class="w-full text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 py-1 rounded font-semibold">✨ অটো ঠিক করুন</button>
+            <div><div class="lbl"><span>উজ্জ্বলতা</span><span id="briVal">100%</span></div><input type="range" id="briRange" min="50" max="160" value="100" class="rng" oninput="updateParam('brightness',+this.value,'briVal','%')" /></div>
+            <div><div class="lbl"><span>কনট্রাস্ট</span><span id="conVal">100%</span></div><input type="range" id="conRange" min="50" max="160" value="100" class="rng" oninput="updateParam('contrast',+this.value,'conVal','%')" /></div>
+            <div><div class="lbl"><span>রঙ</span><span id="satVal">100%</span></div><input type="range" id="satRange" min="0" max="180" value="100" class="rng" oninput="updateParam('saturate',+this.value,'satVal','%')" /></div>
+            <div><div class="lbl"><span>উষ্ণতা</span><span id="warmVal">0</span></div><input type="range" id="warmRange" min="-40" max="40" value="0" class="rng" oninput="updateParam('warmth',+this.value,'warmVal','')" /></div>
+            <div><div class="lbl"><span>স্কিন স্মুথ</span><span id="smoothVal">0%</span></div><input type="range" id="smoothRange" min="0" max="60" value="0" class="rng" oninput="updateParam('smooth',+this.value,'smoothVal','%')" /></div>
+          </div>
+
+          <div class="card space-y-2">
+            <div class="flex items-center justify-between"><h2 class="text-[11px] font-bold text-teal-400">৬. চুল, দাড়ি ও দাগ</h2><button onclick="resetRetouch()" class="text-[10px] text-slate-400">রিসেট</button></div>
+            <div class="grid grid-cols-2 gap-1">
+              <button onclick="runQuickHairBlackAI()" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white text-[10px] font-bold py-1.5 rounded-lg">👨 চুল কালো</button>
+              <button onclick="runQuickBeardAndSpotAI()" class="bg-gradient-to-r from-teal-600 to-emerald-600 text-white text-[10px] font-bold py-1.5 rounded-lg">🧔 দাড়ি ও দাগ</button>
+            </div>
+            <div><div class="lbl"><span>চুল কালো (Hair)</span><span id="hairVal">0%</span></div><input type="range" id="hairRange" min="0" max="100" step="5" value="0" class="rng" oninput="onRetouchSlider('hairBlackStrength',+this.value,'hairVal','%')" /></div>
+            <div><div class="lbl"><span>দাড়ি রিমুভ</span><span id="beardVal">0%</span></div><input type="range" id="beardRange" min="0" max="100" step="5" value="0" class="rng" oninput="onRetouchSlider('beardStrength',+this.value,'beardVal','%')" /></div>
+            <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer"><input type="checkbox" id="mustacheCheck" onchange="state.removeMustache=this.checked; scheduleRetouch()" /> গোঁফও রিমুভ করুন</label>
+            <div><div class="lbl"><span>মুখের দাগ রিমুভ</span><span id="spotVal">0%</span></div><input type="range" id="spotRange" min="0" max="100" step="5" value="0" class="rng" oninput="onRetouchSlider('spotStrength',+this.value,'spotVal','%')" /></div>
+
+            <div class="pt-1.5 border-t border-slate-800 space-y-1.5">
+              <div class="flex items-center justify-between"><span class="text-[10px] text-teal-300 font-semibold">ম্যানুয়াল রঙ পিক ও মোছা:</span><button onclick="clearHealBrush()" class="text-[10px] text-rose-400">ব্রাশ মুছুন</button></div>
+              <div class="flex items-center gap-1">
+                <button id="toolPick" onclick="startColorPick()" class="flex-1 sbtn py-1.5 font-semibold">🎯 রঙ পিক</button>
+                <span id="pickedSwatch" class="w-6 h-6 rounded border border-slate-500 shrink-0" style="background:#cda282"></span>
+                <button id="toolHeal" onclick="toggleHealTool()" class="flex-1 sbtn py-1.5 font-semibold">🩹 মুছুন</button>
+              </div>
+              <label class="flex items-center gap-1.5 text-[10px] text-slate-300 cursor-pointer"><input type="checkbox" id="usePickedCheck" onchange="state.usePickedColor=this.checked" /> পিক করা রঙ দিয়ে ম্যাচ করুন</label>
+              <div id="healSizeBox" class="hidden space-y-1">
+                <div><div class="lbl"><span>ব্রাশ সাইজ</span><span id="healSizeVal">18px</span></div><input type="range" id="healSizeRange" min="5" max="60" value="18" class="rng" oninput="state.healBrushSize=+this.value; el('healSizeVal').textContent=this.value+'px'" /></div>
+                <div><div class="lbl"><span>ম্যাচিং শক্তি</span><span id="healStrVal">85%</span></div><input type="range" id="healStrRange" min="20" max="100" step="5" value="85" class="rng" oninput="state.healStrength=+this.value; el('healStrVal').textContent=this.value+'%'" /></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="sidebarExportBox" class="hidden card space-y-1.5">
+            <h2 class="text-[11px] font-bold text-slate-300">৭. সেভ করুন</h2>
+            <div class="grid grid-cols-2 gap-1"><button onclick="downloadSingle('png')" class="sbtn py-1.5 font-semibold">⬇ PNG</button><button onclick="downloadSingle('jpeg')" class="bg-blue-600 text-white text-[10px] font-semibold py-1.5 rounded">⬇ JPG</button></div>
+            <button onclick="addCurrentToBatch()" class="w-full bg-emerald-600 text-white text-[10px] font-semibold py-1.5 rounded">➕ শিটে যোগ</button>
+          </div>
+        </div>
+
+        <div id="batchSidebarContent" class="hidden space-y-2">
+          <div class="card space-y-2">
+            <h2 class="text-[11px] font-bold text-blue-400">১. একাধিক ছবি</h2>
+            <label class="block w-full cursor-pointer bg-blue-600 text-white font-semibold py-2 rounded-lg text-[11px] text-center">📂 ছবি আপলোড <input type="file" id="batchUpload" multiple accept="image/*" class="hidden" /></label>
+            <select id="batchPreset" onchange="renderPrintSheet()" class="sel"><option value="40x50">40 × 50 mm</option><option value="45x55">45 × 55 mm</option><option value="35x45">35 × 45 mm</option><option value="20x25">20 × 25 mm</option><option value="51x51">51 × 51 mm</option></select>
+            <div class="flex items-center gap-1"><input type="color" id="batchBgColor" value="#2b7de9" class="w-6 h-6 rounded bg-transparent border-0" /><select onchange="el('batchBgColor').value=this.value" class="sel"><option value="#2b7de9">পাসপোর্ট নীল</option><option value="#87CEEB">আকাশী</option><option value="#ffffff">সাদা</option><option value="#e2e8f0">ধূসর</option><option value="#dc2626">লাল</option></select></div>
+            <button id="batchAiBtn" onclick="processAllBatchAI()" class="w-full bg-indigo-600 text-white text-[10px] font-bold py-1.5 rounded-lg">⚡ সবগুলো AI প্রসেস</button>
+            <div id="batchProgressBox" class="hidden space-y-1"><div class="lbl"><span id="batchProgText">প্রসেস হচ্ছে</span><span id="batchProgPct">0%</span></div><div class="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden"><div id="batchProgBar" class="bg-blue-500 h-full" style="width:0%"></div></div></div>
+          </div>
+
+          <div class="card space-y-1.5">
+            <div class="flex justify-between items-center"><h2 class="text-[11px] font-bold text-emerald-400">২. তালিকা ও কপি</h2><button onclick="clearBatch()" class="text-[10px] text-rose-400">সব মুছুন</button></div>
+            <button onclick="fillFullPage()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold py-1.5 rounded-lg">⚡ ১ পেজ পূর্ণ করুন (সর্বোচ্চ কপি)</button>
+            <div id="batchList" class="space-y-1.5 max-h-56 overflow-y-auto"><p class="text-[10px] text-slate-500 text-center py-3">ছবি নেই।</p></div>
+          </div>
+
+          <div class="card space-y-1.5">
+            <h2 class="text-[11px] font-bold text-amber-400">৩. পেপার ও মার্জিন</h2>
+            <select id="paperSize" onchange="renderPrintSheet()" class="sel"><option value="A4">A4 (২৫–৩০টি ছবি)</option><option value="4R">4R (4×6 inch)</option><option value="5R">5R (5×7 inch)</option><option value="Letter">Letter</option></select>
+            <select id="paperOrient" onchange="renderPrintSheet()" class="sel"><option value="portrait">লম্বা (Portrait)</option><option value="landscape">আড়াআড়ি (Landscape)</option></select>
+            <div class="grid grid-cols-2 gap-1">
+              <div><span class="text-[10px] text-slate-400">গ্যাপ (mm)</span><input type="number" id="sheetGap" value="1.5" min="0" max="15" step="0.5" onchange="renderPrintSheet()" class="sel" /></div>
+              <div><span class="text-[10px] text-slate-400">মার্জিন (mm)</span><input type="number" id="sheetMargin" value="2" min="0" max="20" step="0.5" onchange="renderPrintSheet()" class="sel" /></div>
+            </div>
+            <label class="flex items-center gap-1.5 text-[10px] text-slate-300"><input type="checkbox" id="cutLines" checked onchange="renderPrintSheet()" /> কাটিং বর্ডার</label>
+          </div>
+        </div>
+
+        <div class="card space-y-1.5 border-slate-700/80">
+          <h2 class="text-[10px] font-bold text-slate-400">অ্যাপ ও PWA ফাইল</h2>
+          <div class="grid grid-cols-2 gap-1">
+            <button onclick="copyAppCode()" class="sbtn py-1.5 font-semibold text-blue-300">📋 কোড কপি</button>
+            <button onclick="downloadAppHtml()" class="sbtn py-1.5 font-semibold text-emerald-300">⬇ HTML সেভ</button>
+          </div>
+          <button onclick="downloadPwaIconsAndFiles()" class="w-full sbtn py-1.5 font-semibold text-amber-300">📱 PWA আইকন ও ফাইল সেভ</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col overflow-hidden bg-slate-950/40 min-w-0">
+      <main id="singleWorkspace" class="flex-1 flex flex-col p-2 md:p-3 overflow-hidden gap-2">
+        <div id="cropTopBanner" class="hidden bg-emerald-900/60 border border-emerald-600/60 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <span class="text-xs font-semibold text-emerald-200">✂️ ক্রপ মোড: নীল বিন্দু টেনে অংশ সিলেক্ট করুন।</span>
+          <div class="flex gap-1.5"><button onclick="applyCrop()" class="bg-emerald-500 text-slate-950 text-xs font-bold px-3 py-1 rounded-lg">✅ ক্রপ</button><button onclick="cancelCropMode()" class="bg-slate-800 text-slate-200 text-xs px-2.5 py-1 rounded-lg">বাতিল</button></div>
+        </div>
+        <div id="healTopBanner" class="hidden bg-teal-900/60 border border-teal-500/60 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+          <span id="healBannerText" class="text-[11px] font-semibold text-teal-200">🩹 দাগের ওপর টানুন (বা রঙ পিক করুন)।</span>
+          <button onclick="setTool('move')" class="bg-teal-500 text-slate-950 text-[11px] font-bold px-2.5 py-1 rounded-lg">✅ সম্পন্ন</button>
+        </div>
+        <div class="flex-1 bg-slate-900/90 border border-slate-800 rounded-2xl p-2 flex flex-col items-center justify-center relative overflow-hidden">
+          <div id="emptyState" class="text-center space-y-3 max-w-xs px-2">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-3xl">🖼️</div>
+            <h3 class="text-base font-bold text-white">ছবি আপলোড করে শুরু করুন</h3>
+            <p class="text-xs text-slate-400"><b>👨 চুল কালো</b>, <b>🧔 দাড়ি/দাগ</b>, <b>👔 কোট-টাই</b>, <b>📐 সোজা</b> ও <b>AI ব্যাকগ্রাউন্ড</b> ব্যবহার করুন।</p>
+            <div class="flex flex-wrap justify-center gap-2">
+              <label class="cursor-pointer bg-blue-600 hover:bg-blue-500 text-white font-semibold py-2 px-4 rounded-xl text-xs">📷 ছবি বেছে নিন <input type="file" onchange="handleSingleFile(this.files[0])" accept="image/*" class="hidden" /></label>
+              <button onclick="openCamera()" class="bg-slate-800 border border-slate-700 text-white font-semibold py-2 px-3 rounded-xl text-xs">📸 ক্যামেরা</button>
+            </div>
+          </div>
+          <div id="canvasWrapper" class="hidden relative flex items-center justify-center w-full h-full">
+            <div class="relative checker rounded-lg overflow-hidden shadow-2xl border border-slate-700">
+              <canvas id="editorCanvas" class="max-w-full max-h-[68vh] block touch-none"></canvas>
+              <svg id="faceGuideSvg" class="pointer-events-none absolute inset-0 w-full h-full" viewBox="0 0 100 125" preserveAspectRatio="none">
+                <ellipse cx="50" cy="48" rx="24" ry="31" fill="none" stroke="rgba(59,130,246,0.7)" stroke-width="0.8" stroke-dasharray="2.5 2"/>
+                <line x1="50" y1="5" x2="50" y2="120" stroke="rgba(255,255,255,0.25)" stroke-width="0.5" stroke-dasharray="2 2"/>
+                <line x1="10" y1="45" x2="90" y2="45" stroke="rgba(255,255,255,0.25)" stroke-width="0.5" stroke-dasharray="2 2"/>
+              </svg>
+            </div>
+          </div>
+          <div id="loadingOverlay" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center z-20 gap-2 px-4 text-center">
+            <div class="w-9 h-9 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+            <p id="loadingText" class="text-xs font-semibold text-blue-300">AI প্রসেস করছে...</p>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-2 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+          <div class="flex items-center gap-1 flex-wrap">
+            <button onclick="toggleSidebar()" class="bg-slate-800 border border-slate-700 text-blue-300 text-xs font-bold px-2.5 py-1.5 rounded-lg">⚙️ টুলস</button>
+            <button id="quickCropBtn" onclick="toggleCropMode()" class="hidden bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold px-2 py-1.5 rounded-lg">✂️ ক্রপ</button>
+            <button id="quickStraightBtn" onclick="runAutoStraighten()" class="hidden bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 text-xs font-bold px-2 py-1.5 rounded-lg">📐 সোজা</button>
+            <button id="quickSuitBtn" onclick="cycleQuickSuit()" class="hidden bg-fuchsia-600/20 border border-fuchsia-500/40 text-fuchsia-300 text-xs font-bold px-2 py-1.5 rounded-lg">👔 কোট-টাই</button>
+            <button id="quickBeardBtn" onclick="runQuickBeardAndSpotAI()" class="hidden bg-teal-600/20 border border-teal-500/40 text-teal-300 text-xs font-bold px-2 py-1.5 rounded-lg">🧔 দাড়ি/দাগ</button>
+            <button id="quickHairBtn" onclick="runQuickHairBlackAI()" class="hidden bg-slate-800 border border-slate-600 text-slate-200 text-xs font-bold px-2 py-1.5 rounded-lg">👨 চুল কালো</button>
+          </div>
+          <div id="exportBar" class="hidden flex flex-wrap gap-1.5">
+            <button onclick="downloadSingle('png')" class="bg-slate-800 border border-slate-700 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg">⬇ PNG</button>
+            <button onclick="downloadSingle('jpeg')" class="bg-blue-600 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg">⬇ JPG</button>
+            <button onclick="addCurrentToBatch()" class="bg-emerald-600 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg">➕ শিটে যোগ</button>
+          </div>
+        </div>
+      </main>
+
+      <main id="batchWorkspace" class="hidden flex-1 flex flex-col p-2 md:p-3 overflow-hidden gap-2">
+        <div class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-2.5 flex flex-col overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-slate-800 shrink-0">
+            <div><h3 class="text-xs font-bold text-white">প্রিন্ট শিট প্রিভিউ</h3><p id="sheetInfoText" class="text-[11px] text-slate-400">মোট ছবি: 0 টি | পেজ: 0 টি</p></div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="fillFullPage()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold px-2.5 py-1.5 rounded-lg">⚡ পেজ পূর্ণ করুন</button>
+              <button onclick="downloadPrintSheets()" class="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg">⬇ ডাউনলোড</button>
+              <button onclick="printSheets()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg">🖨️ প্রিন্ট</button>
+            </div>
+          </div>
+          <div id="sheetsContainer" class="flex-1 overflow-y-auto py-3 flex flex-col items-center gap-4">
+            <div class="text-center text-slate-400 py-12 space-y-2.5"><p class="text-xs"><b>☰ টুলস</b> থেকে একাধিক ছবি আপলোড করুন।</p><button onclick="openSidebar()" class="bg-blue-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">📂 সেটিংস খুলুন</button></div>
+          </div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-2 flex items-center justify-between shrink-0">
+          <button onclick="toggleSidebar()" class="bg-slate-800 border border-slate-700 text-blue-300 text-xs font-bold px-3 py-1.5 rounded-lg">⚙️ ব্যাচ ও পেপার সেটিংস</button>
+          <span id="sheetCapHint" class="text-[10px] text-emerald-400 font-semibold">300 DPI প্রিন্ট</span>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="printArea"></div>
+
+  <div id="saveModal" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-3">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-4 space-y-3 max-h-[90vh] flex flex-col">
+      <div class="flex justify-between items-center shrink-0">
+        <h3 id="saveModalTitle" class="font-bold text-white text-sm">⬇ ছবি সেভ / প্রিন্ট করুন</h3>
+        <button onclick="closeSaveModal()" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+      <p id="saveModalHint" class="text-[11px] text-amber-300 leading-snug shrink-0">নিচের বাটনে চাপ দিয়ে সেভ/শেয়ার করুন অথবা ছবির ওপর ২ সেকেন্ড চেপে ধরে <b>"Download image"</b> দিন।</p>
+      <div class="flex-1 overflow-y-auto flex justify-center bg-slate-950 rounded-xl p-2 border border-slate-800">
+        <img id="saveModalImg" class="max-h-[48vh] w-auto rounded shadow-lg" />
+      </div>
+      <div class="grid grid-cols-2 gap-2 shrink-0">
+        <button onclick="shareSaveModalFile()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs">📤 শেয়ার / সেভ / প্রিন্ট</button>
+        <a id="saveModalLink" download="photo.jpg" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs text-center">⬇ ডাউনলোড ফাইল</a>
+      </div>
+      <button onclick="openSaveModalNewTab()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-semibold py-2 rounded-xl text-xs shrink-0">🔗 আলাদা ট্যাবে খুলুন (প্রিন্ট/সেভ)</button>
+    </div>
+  </div>
+
+  <div id="cameraModal" class="hidden fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-4 space-y-3">
+      <div class="flex justify-between items-center"><h3 class="font-bold text-white text-sm">ক্যামেরা</h3><button onclick="closeCamera()" class="text-slate-400 text-lg">✕</button></div>
+      <video id="cameraVideo" autoplay playsinline class="w-full rounded-xl bg-black aspect-[4/5] object-cover"></video>
+      <div class="flex gap-2"><button onclick="captureCamera()" class="flex-1 bg-blue-600 text-white font-semibold py-2.5 rounded-xl text-sm">📸 তুলুন</button><button onclick="closeCamera()" class="bg-slate-800 text-slate-300 px-4 py-2.5 rounded-xl text-sm">বাতিল</button></div>
+    </div>
+  </div>
+
+<script>
+const el = id => document.getElementById(id);
+
+// PWA SERVICE WORKER + INSTALL PROMPT
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+let _deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _deferredInstall = e;
+  el('pwaInstallBtn').classList.remove('hidden');
+});
+async function triggerPwaInstall() {
+  if (!_deferredInstall) return;
+  _deferredInstall.prompt();
+  await _deferredInstall.userChoice;
+  _deferredInstall = null;
+  el('pwaInstallBtn').classList.add('hidden');
+}
+
+function makeAppIconCanvas(size) {
+  const c = document.createElement('canvas'); c.width = size; c.height = size;
+  const ctx = c.getContext('2d'), g = ctx.createLinearGradient(0, 0, size, size);
+  g.addColorStop(0, '#2563eb'); g.addColorStop(1, '#4f46e5');
+  ctx.fillStyle = g;
+  const r = size * 0.22;
+  ctx.beginPath(); ctx.roundRect(0, 0, size, size, r); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.font = `bold ${Math.round(size * 0.44)}px sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('AI', size / 2, size * 0.52);
+  return c;
+}
+
+function downloadPwaIconsAndFiles() {
+  const saveBlob = (blob, name, delay) => setTimeout(() => {
+    const u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(u), 2000);
+  }, delay);
+  makeAppIconCanvas(192).toBlob(b => saveBlob(b, 'icon-192.png', 0), 'image/png');
+  makeAppIconCanvas(512).toBlob(b => saveBlob(b, 'icon-512.png', 350), 'image/png');
+  const man = JSON.stringify({ name: 'স্টুডিও AI প্রো', short_name: 'স্টুডিও AI', start_url: './index.html', scope: './', display: 'standalone', background_color: '#0f172a', theme_color: '#2563eb', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] }, null, 2);
+  saveBlob(new Blob([man], { type: 'application/json' }), 'manifest.json', 700);
+  const sw = "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>e.respondWith(fetch(e.request).catch(()=>caches.match(e.request))));";
+  saveBlob(new Blob([sw], { type: 'application/javascript' }), 'sw.js', 1050);
+  alert('✅ icon-192.png, icon-512.png, manifest.json ও sw.js ডাউনলোড শুরু হয়েছে!\nএগুলো + index.html একসাথে Netlify Drop (app.netlify.com/drop)-এ দিন।');
+}
+
+let _cleanAppSource = '';
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { _cleanAppSource = '<!DOCTYPE html>\n' + document.documentElement.outerHTML; }, 50);
+});
+
+async function copyAppCode() {
+  const code = _cleanAppSource || ('<!DOCTYPE html>\n' + document.documentElement.outerHTML);
+  try { await navigator.clipboard.writeText(code); alert('✅ সম্পূর্ণ HTML কোড কপি হয়েছে!'); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta); alert('✅ কোড কপি হয়েছে!');
+  }
+}
+
+function downloadAppHtml() {
+  const code = _cleanAppSource || ('<!DOCTYPE html>\n' + document.documentElement.outerHTML);
+  const blob = new Blob([code], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'index.html';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+let _saveModalData = { blob: null, url: null, filename: 'photo.jpg', mime: 'image/jpeg' };
+function closeSaveModal() { el('saveModal').classList.add('hidden'); if (_saveModalData.url) { URL.revokeObjectURL(_saveModalData.url); _saveModalData.url = null; } }
+function openSaveModal(blob, filename, mime, titleText = '⬇ ছবি সেভ / প্রিন্ট করুন') {
+  if (_saveModalData.url) URL.revokeObjectURL(_saveModalData.url);
+  const url = URL.createObjectURL(blob);
+  _saveModalData = { blob, url, filename, mime };
+  el('saveModalTitle').textContent = titleText; el('saveModalImg').src = url;
+  el('saveModalLink').href = url; el('saveModalLink').download = filename;
+  el('saveModal').classList.remove('hidden');
+}
+async function shareSaveModalFile() {
+  if (!_saveModalData.blob) return;
+  try {
+    const file = new File([_saveModalData.blob], _saveModalData.filename, { type: _saveModalData.mime });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: _saveModalData.filename }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  openSaveModalNewTab();
+}
+function openSaveModalNewTab() { if (_saveModalData.url) window.open(_saveModalData.url, '_blank'); }
+function exportCanvasReliable(canvas, filename, mime = 'image/jpeg', titleText = '⬇ ছবি সেভ করুন') {
+  canvas.toBlob(blob => {
+    if (!blob) return alert('ছবি তৈরি করতে সমস্যা হয়েছে!');
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    const inIframe = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+    if (inIframe || /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      openSaveModal(blob, filename, mime, titleText);
+    } else setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }, mime, 0.96);
+}
+
+let isSidebarOpen = window.innerWidth >= 1024;
+function applySidebarState() { el('appSidebar').classList.toggle('hidden', !isSidebarOpen); el('toggleBtnIcon').textContent = isSidebarOpen ? '✕' : '☰'; el('toggleBtnText').textContent = isSidebarOpen ? 'বন্ধ' : 'টুলস'; }
+function toggleSidebar() { isSidebarOpen = !isSidebarOpen; applySidebarState(); }
+function openSidebar() { isSidebarOpen = true; applySidebarState(); }
+function closeSidebar() { isSidebarOpen = false; applySidebarState(); }
+applySidebarState();
+
+// AI ENGINES
+let tasksSegmenter = null, tasksFaceLandmarker = null, tasksReady = false, visionInitPromise = null;
+let classicSeg = null, classicReady = false, classicResolve = null, classicInitPromise = null, hdRemoveBgFn = null;
+
+async function initAllAI() {
+  try {
+    const mod = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const vision = await mod.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    tasksSegmenter = await mod.ImageSegmenter.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite', delegate: 'CPU' },
+      runningMode: 'IMAGE', outputCategoryMask: false, outputConfidenceMasks: true
+    });
+    tasksFaceLandmarker = await mod.FaceLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task', delegate: 'CPU' },
+      runningMode: 'IMAGE', numFaces: 1
+    });
+    tasksReady = true;
+    el('aiStatusPill').innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span class="text-emerald-300">AI প্রস্তুত</span>';
+  } catch (e) {
+    await ensureClassicAI();
+    el('aiStatusPill').innerHTML = classicReady
+      ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span class="text-emerald-300">AI প্রস্তুত</span>'
+      : '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span class="text-rose-300">অফলাইন</span>';
+  }
+}
+
+async function ensureClassicAI() {
+  if (classicReady) return true;
+  if (classicInitPromise) return classicInitPromise;
+  classicInitPromise = (async () => {
+    try {
+      if (typeof SelfieSegmentation === 'undefined') return false;
+      classicSeg = new SelfieSegmentation({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${f}` });
+      classicSeg.setOptions({ modelSelection: 0 });
+      classicSeg.onResults(r => { if (classicResolve) { const fn = classicResolve; classicResolve = null; fn(r); } });
+      await classicSeg.initialize(); classicReady = true; return true;
+    } catch (e) { return false; }
+  })();
+  return classicInitPromise;
+}
+visionInitPromise = initAllAI();
+
+function maskFloatToCanvas(arr, mw, mh, w, h, invert = false) {
+  const tmp = document.createElement('canvas'); tmp.width = mw; tmp.height = mh;
+  const tctx = tmp.getContext('2d'), id = tctx.createImageData(mw, mh), d = id.data;
+  for (let i = 0, p = 0; i < arr.length; i++, p += 4) { const v = invert ? (1 - arr[i]) : arr[i]; d[p] = d[p+1] = d[p+2] = 255; d[p+3] = Math.round(Math.max(0, Math.min(1, v)) * 255); }
+  tctx.putImageData(id, 0, 0);
+  const out = document.createElement('canvas'); out.width = w; out.height = h; out.getContext('2d').drawImage(tmp, 0, 0, w, h); return out;
+}
+
+async function runMulticlassAnalysis(srcCanvas) {
+  await visionInitPromise; if (!tasksReady || !tasksSegmenter) return null;
+  const w = srcCanvas.width, h = srcCanvas.height, res = tasksSegmenter.segment(srcCanvas);
+  if (!res.confidenceMasks || !res.confidenceMasks.length) return null;
+  const masks = res.confidenceMasks, mw = masks[0].width, mh = masks[0].height;
+  const bgC = maskFloatToCanvas(masks[0].getAsFloat32Array(), mw, mh, w, h, true);
+  const hairC = masks.length >= 2 ? maskFloatToCanvas(masks[1].getAsFloat32Array(), mw, mh, w, h, false) : null;
+  const clothesC = masks.length >= 5 ? maskFloatToCanvas(masks[4].getAsFloat32Array(), mw, mh, w, h, false) : null;
+  masks.forEach(m => m.close?.()); res.close?.();
+  return { bgMask: bgC, hairMask: hairC, clothesMask: clothesC };
+}
+
+async function generateAiMaskCanvas(srcCanvas, engineMode = 'smart', progressCb = null) {
+  await visionInitPromise;
+  const w = srcCanvas.width, h = srcCanvas.height, maskCanvas = document.createElement('canvas');
+  maskCanvas.width = w; maskCanvas.height = h; const mctx = maskCanvas.getContext('2d');
+  if (engineMode === 'hd' && location.protocol.startsWith('http')) {
+    try {
+      if (!hdRemoveBgFn) { const mod = await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.4.5/+esm'); hdRemoveBgFn = mod.removeBackground || mod.default; }
+      const blob = await new Promise(r => srcCanvas.toBlob(r, 'image/png'));
+      const outBlob = await hdRemoveBgFn(blob, { progress: (k, c, t) => { if (progressCb && t > 0) progressCb(Math.round((c / t) * 100)); } });
+      const url = URL.createObjectURL(outBlob);
+      await new Promise((res, rej) => { const img = new Image(); img.onload = () => { mctx.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url); res(); }; img.onerror = e => { URL.revokeObjectURL(url); rej(e); }; img.src = url; });
+      return { maskCanvas, engineUsed: 'hd' };
+    } catch (e) {}
+  }
+  const mc = await runMulticlassAnalysis(srcCanvas);
+  if (mc) return { maskCanvas: mc.bgMask, hairMask: mc.hairMask, clothesMask: mc.clothesMask, engineUsed: 'multiclass' };
+  await ensureClassicAI();
+  if (!classicReady) throw new Error('ইন্টারনেট না থাকায় AI মডেল লোড হয়নি।');
+  const results = await new Promise((res, rej) => { classicResolve = res; classicSeg.send({ image: srcCanvas }).catch(rej); });
+  mctx.drawImage(results.segmentationMask, 0, 0, w, h);
+  return { maskCanvas, engineUsed: 'classic' };
+}
+
+function switchTab(tab) {
+  if (tab === 'batch' && cropState.active) cancelCropMode();
+  const isS = tab === 'single';
+  el('singleWorkspace').classList.toggle('hidden', !isS); el('batchWorkspace').classList.toggle('hidden', isS);
+  el('singleSidebarContent').classList.toggle('hidden', !isS); el('batchSidebarContent').classList.toggle('hidden', isS);
+  el('sidebarTitle').textContent = isS ? '🎛️ ফটো টুলস' : '📦 ব্যাচ সেটিংস';
+  el('tabSingleBtn').className = isS ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-300';
+  el('tabBatchBtn').className = !isS ? 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white flex items-center gap-1' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-300 flex items-center gap-1';
+  if (!isS) renderPrintSheet();
+}
+
+const PRESETS = { '40x50': [40,50], '45x55': [45,55], '35x45': [35,45], '20x25': [20,25], '51x51': [50.8,50.8], '300px': { px: 300 }, 'free': { free: true } };
+const mmToPx = mm => Math.round((mm / 25.4) * 300);
+function getPresetPx(k) {
+  if (k === 'custom') return { w: mmToPx(Math.max(10, +el('customW').value || 40)), h: mmToPx(Math.max(10, +el('customH').value || 50)) };
+  const p = PRESETS[k]; if (p.free) return { w: state.imgW || 800, h: state.imgH || 1000, free: true };
+  return p.px ? { w: p.px, h: p.px } : { w: mmToPx(p[0]), h: mmToPx(p[1]) };
+}
+
+const state = {
+  hasImage: false, rawSourceCanvas: null, sourceCanvas: null, imgW: 0, imgH: 0, hasMask: false,
+  aiMaskCanvas: document.createElement('canvas'), restoreCanvas: document.createElement('canvas'),
+  eraseCanvas: document.createElement('canvas'), finalMaskCanvas: document.createElement('canvas'), subjectCanvas: document.createElement('canvas'),
+  clothesMaskCanvas: null, hairMaskCanvas: null,
+  bgType: 'original', bgColor: '#2b7de9', blurAmount: 14, edgeShrink: 1, threshold: 135, feather: 1,
+  brightness: 100, contrast: 100, saturate: 100, warmth: 0, smooth: 0,
+  zoom: 1, panX: 0, panY: 0, fineAngle: 0, shoulderLevel: 0, chinNormY: 0.56,
+  suitId: 'none', suitAnchor: null, suitScale: 1, suitWidthMod: 1, suitNeckW: 1, suitLapelW: 1, suitOffsetX: 0, suitOffsetY: 0,
+  cleanOldClothes: true, skinColor: { r: 205, g: 162, b: 130 }, photoLightFactor: 0.94, photoWarmTint: 'rgba(255,240,220,0.04)',
+  hairBlackStrength: 0, beardStrength: 0, spotStrength: 0, removeMustache: false, retouchLandmarks: null,
+  healStrokes: [], healBrushSize: 18, healStrength: 85, usePickedColor: false, pickedColor: { r: 205, g: 162, b: 130 },
+  preset: '40x50', showGuide: true, borderEnabled: false, borderColor: '#ffffff',
+  tool: 'move', brushSize: 24, editingBatchId: null, preCropBackup: null
+};
+const cropState = { active: false, rect: { x: 0, y: 0, w: 100, h: 125 }, dragMode: null, startPtr: null, startRect: null, dispScale: 1 };
+
+let _rafId = null;
+function scheduleRender() { if (!_rafId) _rafId = requestAnimationFrame(() => { _rafId = null; renderEditor(); }); }
+
+function imageFileToCanvas(file, maxDim = 1200) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width, h = img.height;
+        if (Math.max(w, h) > maxDim) { const s = maxDim / Math.max(w, h); w = Math.round(w * s); h = Math.round(h * s); }
+        const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h); res(c);
+      };
+      img.onerror = rej; img.src = e.target.result;
+    };
+    r.onerror = rej; r.readAsDataURL(file);
+  });
+}
+
+el('singleUpload').addEventListener('change', async e => { if (e.target.files[0]) await handleSingleFile(e.target.files[0]); e.target.value = ''; });
+async function handleSingleFile(f) { if (f) loadCanvasIntoEditor(await imageFileToCanvas(f, 1200)); }
+
+function loadCanvasIntoEditor(c, batchId = null) {
+  if (cropState.active) cancelCropMode();
+  Object.assign(state, { hasImage: true, rawSourceCanvas: cloneCv(c), sourceCanvas: cloneCv(c), imgW: c.width, imgH: c.height, hasMask: false, clothesMaskCanvas: null, hairMaskCanvas: null, bgType: 'original', editingBatchId: batchId, preCropBackup: null, suitAnchor: null, retouchLandmarks: null, healStrokes: [] });
+  [state.aiMaskCanvas, state.restoreCanvas, state.eraseCanvas, state.finalMaskCanvas, state.subjectCanvas].forEach(cv => { cv.width = c.width; cv.height = c.height; cv.getContext('2d').clearRect(0, 0, c.width, c.height); });
+  el('undoCropBtn').classList.add('hidden'); el('alignMsg').classList.add('hidden');
+  resetTransform(false); resetAlignment(false); resetSuit(false); resetFilters(false); resetRetouch(false);
+  el('emptyState').classList.add('hidden'); el('canvasWrapper').classList.remove('hidden');
+  ['exportBar','quickCropBtn','quickStraightBtn','quickSuitBtn','quickBeardBtn','quickHairBtn','sidebarExportBox'].forEach(id => el(id).classList.remove('hidden'));
+  el('aiTuningBox').classList.add('hidden'); setTool('move'); renderEditor();
+}
+
+function getEditorTargetSize() {
+  const dim = getPresetPx(state.preset), scale = 600 / Math.max(dim.w, dim.h);
+  return { w: Math.round(dim.w * scale), h: Math.round(dim.h * scale), exportW: dim.w, exportH: dim.h, free: !!dim.free };
+}
+
+// AI HAIR BLACK, BEARD, MUSTACHE, BLEMISH & MANUAL COLOR-PICK CLONE BRUSH
+const LM_OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const LM_EYE_L = [33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246], LM_EYE_R = [362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398];
+const LM_BROW_L = [70,63,105,66,107,55,65,52,53,46], LM_BROW_R = [300,293,334,296,336,285,295,282,283,276];
+const LM_LIPS = [61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+const LM_NOSE = [98,97,2,326,327,358,429,279,278,344,440,275,4,45,220,115,48,49,209,129];
+const LM_BEARD = [234,93,132,58,172,136,150,149,176,148,152,377,400,378,379,365,397,288,361,323,454,352,280,425,427,434,410,287,375,321,405,314,17,84,181,91,146,61,186,214,207,205,50,123];
+const LM_MUSTACHE = [98,2,327,423,426,436,410,287,291,409,270,269,267,0,37,39,40,185,61,57,216,206,203];
+
+function drawLmPoly(ctx, lm, idxs, ox, oy, w, h, exBot = 0) {
+  ctx.beginPath();
+  idxs.forEach((idx, k) => {
+    const px = lm[idx].x * w - ox; let py = lm[idx].y * h - oy;
+    if (exBot && (idx === 152 || idx === 148 || idx === 377 || idx === 176 || idx === 400)) py += exBot;
+    k === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  });
+  ctx.closePath();
+}
+
+let _retouchTimer = null;
+function scheduleRetouch() { clearTimeout(_retouchTimer); _retouchTimer = setTimeout(() => applyFaceRetouch(), 120); }
+function onRetouchSlider(k, v, id, s) { state[k] = v; el(id).textContent = v + s; scheduleRetouch(); }
+
+async function runQuickHairBlackAI() {
+  if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!');
+  state.hairBlackStrength = state.hairBlackStrength >= 80 ? 0 : 88;
+  el('hairRange').value = state.hairBlackStrength; el('hairVal').textContent = state.hairBlackStrength + '%';
+  await applyFaceRetouch(true);
+}
+
+async function runQuickBeardAndSpotAI() {
+  if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!');
+  if (state.beardStrength === 0 && state.spotStrength === 0) {
+    state.beardStrength = 85; state.spotStrength = 70;
+    el('beardRange').value = 85; el('beardVal').textContent = '85%'; el('spotRange').value = 70; el('spotVal').textContent = '70%';
+  }
+  await applyFaceRetouch(true);
+}
+
+function resetRetouch(doApply = true) {
+  state.hairBlackStrength = 0; state.beardStrength = 0; state.spotStrength = 0; state.removeMustache = false; state.healStrokes = [];
+  el('hairRange').value = 0; el('hairVal').textContent = '0%';
+  el('beardRange').value = 0; el('beardVal').textContent = '0%'; el('spotRange').value = 0; el('spotVal').textContent = '0%'; el('mustacheCheck').checked = false;
+  if (doApply && state.hasImage) { state.sourceCanvas = cloneCv(state.rawSourceCanvas); if (state.hasMask) buildFinalMask(); scheduleRender(); }
+}
+
+function startColorPick() { if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!'); if (cropState.active) cancelCropMode(); setTool('pick'); }
+function toggleHealTool() { if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!'); if (cropState.active) cancelCropMode(); setTool(state.tool === 'heal' ? 'move' : 'heal'); }
+function clearHealBrush() { state.healStrokes = []; applyFaceRetouch(); }
+
+function pickColorFromImage(cx, cy) {
+  const w = state.imgW, h = state.imgH, x0 = Math.max(0, Math.min(w - 5, Math.round(cx - 2))), y0 = Math.max(0, Math.min(h - 5, Math.round(cy - 2)));
+  const d = state.sourceCanvas.getContext('2d').getImageData(x0, y0, 5, 5).data; let r = 0, g = 0, b = 0, n = d.length / 4;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i+1]; b += d[i+2]; }
+  state.pickedColor = { r: Math.round(r / n), g: Math.round(g / n), b: Math.round(b / n) };
+  state.usePickedColor = true; el('usePickedCheck').checked = true;
+  el('pickedSwatch').style.background = `rgb(${state.pickedColor.r},${state.pickedColor.g},${state.pickedColor.b})`;
+  setTool('heal');
+}
+
+function paintManualHeal(srcC, cx, cy, rad, pickedCol, strPct) {
+  const w = srcC.width, h = srcC.height, r = Math.max(4, Math.round(rad)), bR = Math.round(r * 1.8);
+  const x0 = Math.max(0, Math.round(cx - bR)), y0 = Math.max(0, Math.round(cy - bR)), x1 = Math.min(w - 1, Math.round(cx + bR)), y1 = Math.min(h - 1, Math.round(cy + bR));
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1; if (bw < 6 || bh < 6) return;
+  const ctx = srcC.getContext('2d'), id = ctx.getImageData(x0, y0, bw, bh), d = id.data;
+  let aR, aG, aB;
+  if (pickedCol) { aR = pickedCol.r; aG = pickedCol.g; aB = pickedCol.b; }
+  else {
+    const ring = [], iSq = r * r, oSq = bR * bR;
+    for (let py = 0; py < bh; py++) for (let px = 0; px < bw; px++) {
+      const ds = ((x0 + px) - cx) ** 2 + ((y0 + py) - cy) ** 2;
+      if (ds >= iSq && ds <= oSq) { const i = (py * bw + px) * 4; ring.push({ r: d[i], g: d[i+1], b: d[i+2], l: 0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2] }); }
+    }
+    if (!ring.length) return; ring.sort((a, b) => a.l - b.l);
+    const sI = Math.floor(ring.length * 0.55), eI = Math.max(sI + 1, Math.floor(ring.length * 0.85));
+    aR = 0; aG = 0; aB = 0; const cnt = eI - sI;
+    for (let k = sI; k < eI; k++) { aR += ring[k].r; aG += ring[k].g; aB += ring[k].b; }
+    aR /= cnt; aG /= cnt; aB /= cnt;
+  }
+  const maxStr = Math.max(0.2, Math.min(1, strPct / 100));
+  for (let py = 0; py < bh; py++) for (let px = 0; px < bw; px++) {
+    const dist = Math.hypot((x0 + px) - cx, (y0 + py) - cy);
+    if (dist < r) {
+      const wg = Math.pow(1 - dist / r, 1.35) * maxStr, i = (py * bw + px) * 4, gr = (((Math.sin((x0 + px) * 12.9898 + (y0 + py) * 78.233) * 43758.5453) % 1) - 0.5) * 6;
+      d[i] = Math.max(0, Math.min(255, Math.round(d[i] * (1 - wg) + (aR + gr) * wg)));
+      d[i+1] = Math.max(0, Math.min(255, Math.round(d[i+1] * (1 - wg) + (aG + gr) * wg)));
+      d[i+2] = Math.max(0, Math.min(255, Math.round(d[i+2] * (1 - wg) + (aB + gr) * wg)));
+    }
+  }
+  ctx.putImageData(id, x0, y0);
+}
+
+async function ensureSegAnalysis(showLoader = false) {
+  if (state.clothesMaskCanvas && state.hairMaskCanvas && state.retouchLandmarks) return;
+  if (showLoader) { el('loadingOverlay').classList.remove('hidden'); el('loadingText').textContent = 'AI মুখ, চুল ও পোশাক শনাক্ত করছে...'; }
+  try {
+    await visionInitPromise;
+    if (tasksReady && tasksFaceLandmarker && !state.retouchLandmarks) {
+      const res = tasksFaceLandmarker.detect(state.rawSourceCanvas);
+      if (res.faceLandmarks?.length) state.retouchLandmarks = res.faceLandmarks[0];
+    }
+    if (!state.clothesMaskCanvas || !state.hairMaskCanvas) {
+      const mc = await runMulticlassAnalysis(state.rawSourceCanvas);
+      if (mc) {
+        if (!state.hasMask) {
+          state.aiMaskCanvas.getContext('2d').clearRect(0, 0, state.imgW, state.imgH);
+          state.aiMaskCanvas.getContext('2d').drawImage(mc.bgMask, 0, 0);
+        }
+        state.hairMaskCanvas = mc.hairMask;
+        state.clothesMaskCanvas = mc.clothesMask;
+      }
+    }
+  } catch (e) {} finally { if (showLoader) el('loadingOverlay').classList.add('hidden'); }
+}
+
+async function applyFaceRetouch(showLoader = false) {
+  if (!state.hasImage) return;
+  const needFace = state.beardStrength > 0 || state.spotStrength > 0, needHair = state.hairBlackStrength > 0;
+  if (needFace || needHair) await ensureSegAnalysis(showLoader);
+
+  const out = cloneCv(state.rawSourceCanvas), w = out.width, h = out.height;
+
+  if (needHair && state.hairMaskCanvas) {
+    const hmC = document.createElement('canvas'); hmC.width = w; hmC.height = h;
+    const hmx = hmC.getContext('2d'); hmx.filter = 'blur(2px)'; hmx.drawImage(state.hairMaskCanvas, 0, 0, w, h); hmx.filter = 'none';
+    if (state.retouchLandmarks) {
+      const lm = state.retouchLandmarks; hmx.globalCompositeOperation = 'destination-out';
+      [LM_EYE_L, LM_EYE_R, LM_BROW_L, LM_BROW_R, LM_NOSE, LM_LIPS, LM_BEARD].forEach(p => { drawLmPoly(hmx, lm, p, 0, 0, w, h); hmx.fill(); });
+    }
+    const hmData = hmx.getImageData(0, 0, w, h).data, imgId = out.getContext('2d').getImageData(0, 0, w, h), d = imgId.data, hStr = state.hairBlackStrength / 100;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = hmData[i + 3]; if (a < 35) continue;
+      const hm = Math.min(1, ((a - 35) / 140)) * hStr, r = d[i], g = d[i+1], b = d[i+2], lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const ratio = Math.min(1, (18 + (lum / 255) * 34) / Math.max(1, lum));
+      d[i] = Math.round(r * (1 - hm) + (r * ratio * 0.95) * hm); d[i+1] = Math.round(g * (1 - hm) + (g * ratio * 0.96) * hm); d[i+2] = Math.round(b * (1 - hm) + (b * ratio * 1.02) * hm);
+    }
+    out.getContext('2d').putImageData(imgId, 0, 0);
+  }
+
+  if (needFace && state.retouchLandmarks) {
+    const lm = state.retouchLandmarks; let minX = w, maxX = 0, minY = h, maxY = 0;
+    LM_OVAL.forEach(idx => { const px = lm[idx].x * w, py = lm[idx].y * h; if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py; });
+    const headW = maxX - minX, pad = Math.round(headW * 0.12), bx = Math.max(0, Math.floor(minX - pad)), by = Math.max(0, Math.floor(minY - pad)), bx2 = Math.min(w, Math.ceil(maxX + pad)), by2 = Math.min(h, Math.ceil(maxY + headW * 0.14));
+    const bw = bx2 - bx, bh = by2 - by;
+    if (bw > 20 && bh > 20) {
+      const faceSrc = document.createElement('canvas'); faceSrc.width = bw; faceSrc.height = bh;
+      faceSrc.getContext('2d').drawImage(out, bx, by, bw, bh, 0, 0, bw, bh);
+      const srcData = faceSrc.getContext('2d').getImageData(0, 0, bw, bh).data;
+      const samp = (lx, ly) => {
+        const sx = Math.max(0, Math.min(bw - 12, Math.round(lx * w - bx - 6))), sy = Math.max(0, Math.min(bh - 12, Math.round(ly * h - by - 6)));
+        let sr = 0, sg = 0, sb = 0, c = 0;
+        for (let y = sy; y < sy + 12; y++) for (let x = sx; x < sx + 12; x++) { const i = (y * bw + x) * 4; sr += srcData[i]; sg += srcData[i+1]; sb += srcData[i+2]; c++; }
+        return { r: sr / c, g: sg / c, b: sb / c };
+      };
+      const cL = samp(lm[50].x, lm[50].y), cR = samp(lm[280].x, lm[280].y);
+      const cSk = { r: (cL.r + cR.r) / 2, g: (cL.g + cR.g) / 2, b: (cL.b + cR.b) / 2 }, cSkL = 0.299 * cSk.r + 0.587 * cSk.g + 0.114 * cSk.b;
+      const smC = document.createElement('canvas'); smC.width = bw; smC.height = bh; const smx = smC.getContext('2d');
+      smx.fillStyle = '#fff'; drawLmPoly(smx, lm, LM_OVAL, bx, by, w, h); smx.fill(); smx.globalCompositeOperation = 'destination-out';
+      [LM_EYE_L, LM_EYE_R, LM_BROW_L, LM_BROW_R, LM_LIPS, LM_NOSE].forEach(p => { drawLmPoly(smx, lm, p, bx, by, w, h); smx.fill(); smx.lineWidth = Math.max(4, headW * 0.025); smx.stroke(); });
+      const sMask = smx.getImageData(0, 0, bw, bh).data;
+      let work = new Uint8ClampedArray(srcData);
+
+      if (state.spotStrength > 0) {
+        const blC = document.createElement('canvas'); blC.width = bw; blC.height = bh; const bcx = blC.getContext('2d');
+        bcx.filter = `blur(${Math.max(6, Math.round(headW * 0.045))}px)`; bcx.drawImage(faceSrc, 0, 0);
+        const low = bcx.getImageData(0, 0, bw, bh).data, str = state.spotStrength / 100;
+        for (let p = 0, i = 0; p < bw * bh; p++, i += 4) {
+          const m = sMask[i + 3] / 255; if (m < 0.05) continue;
+          const lum = 0.299 * work[i] + 0.587 * work[i+1] + 0.114 * work[i+2], lowL = 0.299 * low[i] + 0.587 * low[i+1] + 0.114 * low[i+2], diff = lowL - lum;
+          const bl = diff > 5 ? Math.min(0.92, str * (0.68 + Math.min(0.28, diff / 45)) * m) : str * 0.58 * m;
+          work[i] = Math.round(work[i] * (1 - bl) + low[i] * bl); work[i+1] = Math.round(work[i+1] * (1 - bl) + low[i+1] * bl); work[i+2] = Math.round(work[i+2] * (1 - bl) + low[i+2] * bl);
+        }
+      }
+
+      if (state.beardStrength > 0) {
+        const bmC = document.createElement('canvas'); bmC.width = bw; bmC.height = bh; const bmx = bmC.getContext('2d');
+        bmx.filter = 'blur(4px)'; bmx.fillStyle = '#fff'; drawLmPoly(bmx, lm, LM_BEARD, bx, by, w, h, headW * 0.045); bmx.fill();
+        if (state.removeMustache) { drawLmPoly(bmx, lm, LM_MUSTACHE, bx, by, w, h); bmx.fill(); }
+        bmx.filter = 'none'; bmx.globalCompositeOperation = 'destination-out';
+        [LM_LIPS, LM_NOSE].forEach(p => { drawLmPoly(bmx, lm, p, bx, by, w, h); bmx.fill(); bmx.lineWidth = Math.max(4, headW * 0.022); bmx.stroke(); });
+        const bMask = bmx.getImageData(0, 0, bw, bh).data;
+        const hw2 = Math.max(10, Math.round(bw / 2)), hh2 = Math.max(10, Math.round(bh / 2)), chC = document.createElement('canvas'); chC.width = hw2; chC.height = hh2;
+        const chx = chC.getContext('2d'), chId = chx.createImageData(hw2, hh2), chD = chId.data, rad = Math.max(6, Math.round(headW * 0.035)), step = Math.max(2, Math.round(rad / 2));
+        for (let hy = 0; hy < hh2; hy++) for (let hx = 0, sy = Math.min(bh - 1, hy * 2); hx < hw2; hx++) {
+          const sx = Math.min(bw - 1, hx * 2), si = (sy * bw + sx) * 4, di = (hy * hw2 + hx) * 4;
+          if (bMask[si + 3] < 8) { chD[di] = work[si]; chD[di+1] = work[si+1]; chD[di+2] = work[si+2]; chD[di+3] = 255; continue; }
+          const samps = [];
+          for (let ky = Math.max(0, sy - rad); ky <= Math.min(bh - 1, sy + rad); ky += step) for (let kx = Math.max(0, sx - rad); kx <= Math.min(bw - 1, sx + rad); kx += step) {
+            const ki = (ky * bw + kx) * 4, r = work[ki], g = work[ki+1], b = work[ki+2], l = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (!(l > cSkL + 38 && (r - b) < 16)) samps.push({ r, g, b, l });
+          }
+          let oR = cSk.r, oG = cSk.g, oB = cSk.b;
+          if (samps.length >= 3) {
+            samps.sort((a, b) => a.l - b.l);
+            const st = Math.floor(samps.length * 0.68), cnt = samps.length - st; let ar = 0, ag = 0, ab = 0;
+            for (let k = st; k < samps.length; k++) { ar += samps[k].r; ag += samps[k].g; ab += samps[k].b; }
+            ar /= cnt; ag /= cnt; ab /= cnt;
+            const cw = Math.min(0.72, Math.max(0, (cSkL * 0.90) - (0.299 * ar + 0.587 * ag + 0.114 * ab)) / 55);
+            oR = ar * (1 - cw) + (cSk.r * 0.92) * cw; oG = ag * (1 - cw) + (cSk.g * 0.91) * cw; oB = ab * (1 - cw) + (cSk.b * 0.90) * cw;
+          }
+          chD[di] = Math.round(oR); chD[di+1] = Math.round(oG); chD[di+2] = Math.round(oB); chD[di+3] = 255;
+        }
+        chx.putImageData(chId, 0, 0);
+        const scC = document.createElement('canvas'); scC.width = bw; scC.height = bh; const scx = scC.getContext('2d');
+        scx.filter = 'blur(2.5px)'; scx.drawImage(chC, 0, 0, bw, bh);
+        const cFull = scx.getImageData(0, 0, bw, bh).data, bStr = state.beardStrength / 100;
+        for (let p = 0, i = 0; p < bw * bh; p++, i += 4) {
+          const bm = (bMask[i + 3] / 255) * bStr; if (bm < 0.02) continue;
+          const oR = work[i], oG = work[i+1], oB = work[i+2], oL = 0.299 * oR + 0.587 * oG + 0.114 * oB;
+          if (oL > cSkL + 35 && (oR - oB) < 15) continue;
+          const gr = (((Math.sin((p % bw) * 12.9898 + Math.floor(p / bw) * 78.233) * 43758.5453) % 1) - 0.5) * 7;
+          const cr = Math.max(0, Math.min(255, cFull[i] + gr)), cg = Math.max(0, Math.min(255, cFull[i+1] + gr)), cb = Math.max(0, Math.min(255, cFull[i+2] + gr));
+          const wg = Math.min(1, bm * (oL < cFull[i] * 0.92 ? 1.0 : 0.72));
+          work[i] = Math.round(oR * (1 - wg) + cr * wg); work[i+1] = Math.round(oG * (1 - wg) + cg * wg); work[i+2] = Math.round(oB * (1 - wg) + cb * wg);
+        }
+      }
+      const oId = faceSrc.getContext('2d').createImageData(bw, bh); oId.data.set(work); faceSrc.getContext('2d').putImageData(oId, 0, 0);
+      out.getContext('2d').drawImage(faceSrc, bx, by);
+    }
+  }
+  state.healStrokes.forEach(s => paintManualHeal(out, s.x, s.y, s.r, s.col, s.str));
+  state.sourceCanvas = out; if (state.hasMask) buildFinalMask(); scheduleRender();
+}
+
+// SUIT RENDERING
+const SUIT_STYLES = {
+  black_red_tie:     { coat: '#21252d', dark: '#101217', light: '#313744', shirt: '#eef1f5', tie: '#8f1d24', tDark: '#570e13', hasCoat: 1, hasTie: 1 },
+  navy_blue_tie:     { coat: '#19243d', dark: '#0e1526', light: '#243456', shirt: '#eef1f5', tie: '#1d458a', tDark: '#122b59', hasCoat: 1, hasTie: 1 },
+  grey_black_tie:    { coat: '#383f4a', dark: '#20252d', light: '#4a5260', shirt: '#eef1f5', tie: '#1e2026', tDark: '#0e1014', hasCoat: 1, hasTie: 1 },
+  black_coat_only:   { coat: '#21252d', dark: '#101217', light: '#313744', shirt: '#eef1f5', hasCoat: 1 },
+  navy_coat_only:    { coat: '#19243d', dark: '#0e1526', light: '#243456', shirt: '#eef1f5', hasCoat: 1 },
+  shirt_tie_only:    { shirt: '#eef1f5', tie: '#1e3a70', tDark: '#112347', hasTie: 1 },
+  formal_shirt_only: { shirt: '#eef1f5' },
+  ladies_blazer:     { coat: '#21252e', dark: '#11131a', light: '#323846', shirt: '#f5eff1', hasCoat: 1, ladies: 1 }
+};
+
+let _suitCache = { key: '', canvas: null, u: 200, cx: 410, cy: 60, neckH: 56, shW: 248, armW: 330 };
+function getCachedSuitCanvas(styleId, wMod, neckMod, lapMod) {
+  const wm = Math.round(wMod * 50) / 50, nm = Math.round(neckMod * 50) / 50, lm = Math.round(lapMod * 50) / 50;
+  const key = `${styleId}|${wm}|${nm}|${lm}|${state.photoLightFactor.toFixed(2)}|${state.photoWarmTint}`;
+  if (_suitCache.key === key && _suitCache.canvas) return _suitCache;
+
+  const u = 200, W = 820, H = 780, cx = 410, cy = 60, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d'), s = SUIT_STYLES[styleId];
+  const shW = (s.ladies ? 1.18 : 1.24) * wm * u, armW = Math.max(shW + 0.35 * u, 1.65 * wm * u), botY = H;
+  const shirtNeck = (s.ladies ? 0.27 : 0.25) * u;
+  const coatNeck = Math.min(shW * 0.78, (s.ladies ? 0.34 : 0.31) * nm * u);
+  const clipNeck = s.hasCoat ? Math.max(shirtNeck, coatNeck) : shirtNeck;
+  const colTop = cy + 0.06 * u, colV = s.hasTie ? cy + 0.34 * u : (s.ladies ? cy + 0.62 * u : cy + 0.50 * u);
+  const lf = state.photoLightFactor, adj = (hex, f) => { const n = parseInt(hex.slice(1), 16); return `rgb(${Math.min(255,Math.round(((n>>16)&255)*f))},${Math.min(255,Math.round(((n>>8)&255)*f))},${Math.min(255,Math.round((n&255)*f))})`; };
+
+  const sg = ctx.createLinearGradient(cx - 0.5 * u, colTop, cx + 0.5 * u, cy + 1.5 * u);
+  sg.addColorStop(0, adj('#dde3ea', lf)); sg.addColorStop(0.35, adj(s.shirt, lf)); sg.addColorStop(0.7, adj('#d8dfe8', lf)); sg.addColorStop(1, adj('#bcc6d4', lf));
+  ctx.fillStyle = sg;
+  if (s.hasCoat) {
+    const shSpread = Math.max(shirtNeck, coatNeck) + 0.28 * u;
+    ctx.beginPath(); ctx.moveTo(cx - shirtNeck, colTop); ctx.quadraticCurveTo(cx, colV, cx + shirtNeck, colTop);
+    ctx.lineTo(cx + shSpread, cy + 0.24 * u); ctx.lineTo(cx + 0.55 * u, cy + 1.6 * u); ctx.lineTo(cx - 0.55 * u, cy + 1.6 * u); ctx.lineTo(cx - shSpread, cy + 0.24 * u); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.moveTo(cx - shirtNeck, colTop); ctx.quadraticCurveTo(cx, colV, cx + shirtNeck, colTop);
+    ctx.quadraticCurveTo(cx + (shirtNeck + (shW - shirtNeck) * 0.55), cy + 0.20 * u, cx + shW, cy + 0.40 * u); ctx.quadraticCurveTo(cx + armW, cy + 0.88 * u, cx + armW, botY);
+    ctx.lineTo(cx - armW, botY); ctx.quadraticCurveTo(cx - armW, cy + 0.88 * u, cx - shW, cy + 0.40 * u); ctx.quadraticCurveTo(cx - (shirtNeck + (shW - shirtNeck) * 0.55), cy + 0.20 * u, cx - shirtNeck, colTop); ctx.closePath(); ctx.fill();
+    if (!s.hasTie) { ctx.fillStyle = 'rgba(203,213,225,.55)'; ctx.fillRect(cx - 0.04 * u, colV, 0.08 * u, botY - colV); [0.64, 1.08, 1.52].forEach(by => { ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(cx, cy + by * u, 0.024 * u, 0, Math.PI * 2); ctx.fill(); }); }
+  }
+
+  if (s.hasTie) {
+    const tg = ctx.createLinearGradient(cx - 0.14 * u, cy + 0.35 * u, cx + 0.14 * u, cy + 1.4 * u);
+    tg.addColorStop(0, adj(s.tDark, lf)); tg.addColorStop(0.35, adj(s.tie, lf)); tg.addColorStop(0.7, adj(s.tie, lf)); tg.addColorStop(1, adj(s.tDark, lf));
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3; ctx.fillStyle = tg;
+    ctx.beginPath(); ctx.moveTo(cx - 0.052 * u, cy + 0.38 * u); ctx.lineTo(cx + 0.052 * u, cy + 0.38 * u); ctx.lineTo(cx + 0.125 * u, cy + 1.7 * u); ctx.lineTo(cx, cy + 1.95 * u); ctx.lineTo(cx - 0.125 * u, cy + 1.7 * u); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 3.5;
+    for (let ty = 0.50; ty < 1.7; ty += 0.14) { ctx.beginPath(); ctx.moveTo(cx - 0.11 * u, cy + ty * u); ctx.lineTo(cx + 0.11 * u, cy + (ty - 0.08) * u); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(cx, cy + 0.41 * u, 0.028 * u, 0.055 * u, 0, 0, Math.PI * 2); ctx.fill();
+    const kg = ctx.createLinearGradient(cx - 0.1 * u, cy + 0.20 * u, cx + 0.1 * u, cy + 0.40 * u); kg.addColorStop(0, adj(s.tie, lf)); kg.addColorStop(1, adj(s.tDark, lf)); ctx.fillStyle = kg;
+    ctx.beginPath(); ctx.moveTo(cx - 0.095 * u, cy + 0.20 * u); ctx.quadraticCurveTo(cx, cy + 0.18 * u, cx + 0.095 * u, cy + 0.20 * u); ctx.lineTo(cx + 0.062 * u, cy + 0.39 * u); ctx.lineTo(cx - 0.062 * u, cy + 0.39 * u); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  if (!s.ladies) {
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.22)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 3;
+    const outerWing = s.hasCoat ? Math.min(coatNeck * 0.96, shirtNeck + 0.06 * u) : (shirtNeck + 0.09 * u);
+    [-1, 1].forEach(d => {
+      const cg = ctx.createLinearGradient(cx, colTop, cx + d * outerWing, cy + 0.42 * u); cg.addColorStop(0, adj(s.shirt, lf)); cg.addColorStop(1, adj('#cfd7e3', lf));
+      ctx.fillStyle = cg; ctx.strokeStyle = 'rgba(148,163,184,.45)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx + d * (s.hasTie ? 0.042 * u : 0.02 * u), s.hasTie ? cy + 0.22 * u : cy + 0.29 * u);
+      ctx.lineTo(cx + d * shirtNeck, colTop); ctx.lineTo(cx + d * outerWing, cy + 0.19 * u); ctx.lineTo(cx + d * (shirtNeck * 0.68), cy + 0.41 * u); ctx.closePath(); ctx.fill(); ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  if (s.hasCoat) {
+    const vB = (s.ladies ? cy + 1.36 * u : cy + 1.24 * u) + Math.max(0, (nm - 1) * 0.28 * u);
+    const cg = ctx.createRadialGradient(cx, cy + 0.7 * u, 0.2 * u, cx, cy + 0.9 * u, armW);
+    cg.addColorStop(0, adj(s.light, lf)); cg.addColorStop(0.55, adj(s.coat, lf)); cg.addColorStop(1, adj(s.dark, lf));
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.38)'; ctx.shadowBlur = 10; ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.moveTo(cx - coatNeck * 0.98, cy + 0.09 * u); ctx.lineTo(cx, vB); ctx.lineTo(cx + coatNeck * 0.98, cy + 0.09 * u);
+    ctx.quadraticCurveTo(cx + (coatNeck + (shW - coatNeck) * 0.55), cy + 0.21 * u, cx + shW, cy + 0.40 * u); ctx.quadraticCurveTo(cx + armW, cy + 0.86 * u, cx + armW, botY); ctx.lineTo(cx - armW, botY);
+    ctx.quadraticCurveTo(cx - armW, cy + 0.86 * u, cx - shW, cy + 0.40 * u); ctx.quadraticCurveTo(cx - (coatNeck + (shW - coatNeck) * 0.55), cy + 0.21 * u, cx - coatNeck * 0.98, cy + 0.09 * u); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(cx - shW * 0.74, cy + 0.40 * u); ctx.quadraticCurveTo(cx - shW * 0.68, cy + 1.2 * u, cx - shW * 0.76, botY); ctx.moveTo(cx + shW * 0.74, cy + 0.40 * u); ctx.quadraticCurveTo(cx + shW * 0.68, cy + 1.2 * u, cx + shW * 0.76, botY); ctx.stroke();
+    const lapOut = Math.min(shW * 0.86, coatNeck + (0.30 * lm) * u), lapDrop = 0.30 * lm * u;
+    [-1, 1].forEach(d => {
+      const lg = ctx.createLinearGradient(cx, cy + 0.20 * u, cx + d * lapOut, vB); lg.addColorStop(0, adj(s.light, lf)); lg.addColorStop(1, adj(s.coat, lf));
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.42)'; ctx.shadowBlur = 7; ctx.shadowOffsetX = d * 3; ctx.fillStyle = lg; ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx + d * coatNeck * 0.98, cy + 0.09 * u);
+      ctx.lineTo(cx + d * (coatNeck + (lapOut - coatNeck) * 0.86), cy + 0.12 * u + lapDrop * 0.52);
+      ctx.lineTo(cx + d * (coatNeck + (lapOut - coatNeck) * 0.58), cy + 0.14 * u + lapDrop * 0.66);
+      ctx.lineTo(cx + d * lapOut, cy + 0.16 * u + lapDrop * 0.90);
+      ctx.quadraticCurveTo(cx + d * (lapOut * 0.65), cy + 0.88 * u, cx, vB); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    });
+    if (!s.ladies) { const px = cx + Math.min(0.50 * u, shW * 0.42), py = cy + 0.86 * u; ctx.fillStyle = 'rgba(238,241,245,.88)'; ctx.fillRect(px + 4, py - 4, 38, 4.5); ctx.fillStyle = adj(s.dark, lf); ctx.fillRect(px, py, 46, 6); }
+    ctx.fillStyle = adj(s.dark, lf); ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, vB + 0.11 * u, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = state.photoWarmTint; ctx.fillRect(0, 0, W, H);
+  _suitCache = { key, canvas: c, u, cx, cy, neckH: clipNeck, shW, armW }; return _suitCache;
+}
+
+function sampleFaceSkinAndLight(canvas, chinX, chinY, cheekX, cheekY) {
+  try {
+    const samp = (px, py) => {
+      const sx = Math.max(0, Math.min(canvas.width - 12, Math.round(px - 6))), sy = Math.max(0, Math.min(canvas.height - 12, Math.round(py - 6)));
+      const d = canvas.getContext('2d').getImageData(sx, sy, 12, 12).data; let r = 0, g = 0, b = 0, n = d.length / 4;
+      for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i+1]; b += d[i+2]; }
+      return { r: r / n, g: g / n, b: b / n };
+    };
+    const s1 = samp(chinX, chinY), s2 = samp(cheekX, cheekY);
+    const r = Math.round((s1.r + s2.r) / 2), g = Math.round((s1.g + s2.g) / 2), b = Math.round((s1.b + s2.b) / 2);
+    state.skinColor = { r, g, b };
+    state.photoLightFactor = Math.max(0.78, Math.min(1.04, (0.299 * r + 0.587 * g + 0.114 * b) / 150));
+    state.photoWarmTint = `rgba(255,232,205,${Math.max(0, Math.min(0.14, (r - b) / 280)).toFixed(2)})`;
+  } catch (e) {}
+}
+
+function drawBehindNeckFill(ctx, acx, achinY, hw, mcx, mcy, u) {
+  const { r, g, b } = state.skinColor, topY = achinY - 0.10 * hw, botY = mcy + 0.42 * u;
+  if (botY <= topY) return;
+  const topHalf = 0.25 * hw, botHalf = Math.min(0.32 * u, 0.32 * hw);
+  const dark = `rgb(${Math.round(r * 0.72)},${Math.round(g * 0.68)},${Math.round(b * 0.66)})`, mid = `rgb(${r},${g},${b})`, hi = `rgb(${Math.min(255, Math.round(r * 1.04))},${Math.min(255, Math.round(g * 1.03))},${Math.min(255, Math.round(b * 1.02))})`;
+
+  ctx.save();
+  const hg = ctx.createLinearGradient(mcx - botHalf, topY, mcx + botHalf, topY);
+  hg.addColorStop(0, `rgba(${r},${g},${b},0)`); hg.addColorStop(0.12, dark); hg.addColorStop(0.30, mid); hg.addColorStop(0.50, hi); hg.addColorStop(0.70, mid); hg.addColorStop(0.88, dark); hg.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.moveTo(acx - topHalf, topY); ctx.lineTo(acx + topHalf, topY); ctx.lineTo(mcx + botHalf, botY); ctx.lineTo(mcx - botHalf, botY); ctx.closePath(); ctx.fill();
+
+  const vg = ctx.createLinearGradient(acx, achinY - 0.02 * hw, acx, achinY + 0.18 * hw);
+  vg.addColorStop(0, 'rgba(20,10,5,0.26)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = vg;
+  ctx.beginPath(); ctx.moveTo(acx - topHalf, topY); ctx.lineTo(acx + topHalf, topY); ctx.lineTo(mcx + botHalf, botY); ctx.lineTo(mcx - botHalf, botY); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function measureRealShoulderWidth(cx, chinY, headW) {
+  const maskSrc = state.hasMask ? state.finalMaskCanvas : (state.clothesMaskCanvas ? state.aiMaskCanvas : null);
+  if (!maskSrc) return null;
+  try {
+    const w = state.imgW, scanY = Math.min(state.imgH - 4, Math.round(chinY + headW * 0.50)), row = maskSrc.getContext('2d').getImageData(0, scanY, w, 1).data;
+    let l = cx, r = cx;
+    for (let x = Math.round(cx); x >= 0; x--) { if (row[x * 4 + 3] > 120) l = x; else if (cx - x > headW * 0.6) break; }
+    for (let x = Math.round(cx); x < w; x++) { if (row[x * 4 + 3] > 120) r = x; else if (x - cx > headW * 0.6) break; }
+    const ratio = Math.max(cx - l, r - cx) / headW; return (ratio >= 0.95 && ratio <= 1.65) ? ratio : null;
+  } catch (e) { return null; }
+}
+
+function findHighestCollarY(cx, chinY, headW) {
+  if (!state.clothesMaskCanvas) return null;
+  try {
+    const w = state.imgW, h = state.imgH, x0 = Math.max(0, Math.round(cx - headW * 0.24)), x1 = Math.min(w - 1, Math.round(cx + headW * 0.24));
+    const yStart = Math.max(0, Math.round(chinY - headW * 0.04)), yEnd = Math.min(h - 1, Math.round(chinY + headW * 0.45));
+    const d = state.clothesMaskCanvas.getContext('2d').getImageData(x0, yStart, x1 - x0 + 1, yEnd - yStart + 1).data, bw = x1 - x0 + 1;
+    const ys = [];
+    for (let x = 0; x < bw; x += 3) for (let y = 0; y < (yEnd - yStart); y += 2) if (d[(y * bw + x) * 4 + 3] > 110) { ys.push(yStart + y); break; }
+    if (ys.length < 3) return null;
+    ys.sort((a, b) => a - b); return ys[Math.floor(ys.length * 0.20)];
+  } catch (e) { return null; }
+}
+
+function buildFaceAnchorFromLandmarks(lm) {
+  const w = state.imgW, h = state.imgH, headW = Math.hypot((lm[454].x - lm[234].x) * w, (lm[454].y - lm[234].y) * h), cx = lm[152].x * w, chinY = lm[152].y * h;
+  sampleFaceSkinAndLight(state.sourceCanvas, cx, chinY - 0.04 * headW, lm[205].x * w, lm[205].y * h);
+  const topCollarY = findHighestCollarY(cx, chinY, headW);
+  let targetCy = chinY - 0.04 * headW;
+  if (topCollarY !== null) targetCy = Math.max(chinY - 0.06 * headW, Math.min(chinY + 0.02 * headW, topCollarY - 0.08 * headW));
+  return { cx, cy: targetCy, chinY, headW: Math.max(40, headW), shRatio: measureRealShoulderWidth(cx, chinY, headW) || 1.24 };
+}
+
+function getSuitMetrics() {
+  const a = state.suitAnchor || { cx: state.imgW * 0.5, cy: state.imgH * 0.49, chinY: state.imgH * 0.52, headW: state.imgW * 0.34, shRatio: 1.24 };
+  return { cx: a.cx + state.suitOffsetX * (state.imgW / 400), cy: a.cy + state.suitOffsetY * (state.imgH / 400), u: a.headW * state.suitScale, wMod: state.suitWidthMod, neckMod: state.suitNeckW, lapMod: state.suitLapelW, anchor: a };
+}
+
+function nudgeSuit(key, delta, labelId, suffix, isPct, minV, maxV) {
+  let nv = Math.max(minV, Math.min(maxV, Math.round((state[key] + delta) * 100) / 100)); state[key] = nv;
+  el({ suitScale: 'suitScaleRange', suitWidthMod: 'suitShRange', suitNeckW: 'suitNeckRange', suitLapelW: 'suitLapRange', suitOffsetY: 'suitYRange', suitOffsetX: 'suitXRange' }[key]).value = nv;
+  el(labelId).textContent = isPct ? Math.round(nv * 100) + suffix : nv + suffix; scheduleRender();
+}
+
+function selectSuit(id) { state.suitId = id; el('suitTuningBox').classList.toggle('hidden', id === 'none'); if (id !== 'none' && state.hasImage && (!state.suitAnchor || !state.clothesMaskCanvas)) autoFitSuitWithAI(true); else scheduleRender(); }
+function cycleQuickSuit() {
+  if (!state.hasImage) return;
+  const order = ['none','black_red_tie','navy_blue_tie','black_coat_only','navy_coat_only','shirt_tie_only','ladies_blazer'], next = order[(order.indexOf(state.suitId) + 1) % order.length];
+  el('suitSelect').value = next; selectSuit(next);
+}
+function resetSuit(doR = true) {
+  Object.assign(state, { suitId: 'none', suitScale: 1, suitWidthMod: 1, suitNeckW: 1, suitLapelW: 1, suitOffsetX: 0, suitOffsetY: 0, cleanOldClothes: true });
+  el('suitSelect').value = 'none'; el('suitScaleRange').value = 1; el('suitScaleVal').textContent = '100%'; el('suitShRange').value = 1; el('suitShVal').textContent = '100%';
+  el('suitNeckRange').value = 1; el('suitNeckVal').textContent = '100%'; el('suitLapRange').value = 1; el('suitLapVal').textContent = '100%';
+  el('suitYRange').value = 0; el('suitYVal').textContent = '0'; el('suitXRange').value = 0; el('suitXVal').textContent = '0';
+  el('cleanOldClothesCheck').checked = true; el('suitTuningBox').classList.add('hidden'); if (doR) scheduleRender();
+}
+
+async function autoFitSuitWithAI(silent = false) {
+  if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!');
+  if (state.suitId === 'none') { state.suitId = 'black_red_tie'; el('suitSelect').value = 'black_red_tie'; el('suitTuningBox').classList.remove('hidden'); }
+  if (!silent) { el('loadingOverlay').classList.remove('hidden'); el('loadingText').textContent = 'AI ড্রেস, গলা ও পুরনো কাপড় ম্যাচ করছে...'; }
+  try {
+    await ensureSegAnalysis(false);
+    if (state.retouchLandmarks) {
+      const anchor = buildFaceAnchorFromLandmarks(state.retouchLandmarks), autoW = anchor.shRatio ? Math.max(0.75, Math.min(1.25, Math.round((anchor.shRatio / 1.24) * 100) / 100)) : 1;
+      state.suitAnchor = anchor; Object.assign(state, { suitScale: 1, suitWidthMod: autoW, suitNeckW: 1, suitLapelW: 1, suitOffsetX: 0, suitOffsetY: 0 });
+      el('suitScaleRange').value = 1; el('suitScaleVal').textContent = '100%'; el('suitShRange').value = autoW; el('suitShVal').textContent = Math.round(autoW * 100) + '%';
+      el('suitNeckRange').value = 1; el('suitNeckVal').textContent = '100%'; el('suitLapRange').value = 1; el('suitLapVal').textContent = '100%';
+      el('suitYRange').value = 0; el('suitYVal').textContent = '0'; el('suitXRange').value = 0; el('suitXVal').textContent = '0';
+      scheduleRender(); return;
+    }
+    sampleFaceSkinAndLight(state.sourceCanvas, state.imgW * 0.5, state.imgH * 0.44, state.imgW * 0.42, state.imgH * 0.40);
+    state.suitAnchor = { cx: state.imgW * 0.5, cy: state.imgH * 0.49, chinY: state.imgH * 0.52, headW: state.imgW * 0.34, shRatio: 1.24 }; scheduleRender();
+  } catch (e) { state.suitAnchor = { cx: state.imgW * 0.5, cy: state.imgH * 0.49, chinY: state.imgH * 0.52, headW: state.imgW * 0.34, shRatio: 1.24 }; scheduleRender(); }
+  finally { el('loadingOverlay').classList.add('hidden'); }
+}
+
+async function runAutoStraighten() {
+  if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!');
+  if (cropState.active) cancelCropMode();
+  el('loadingOverlay').classList.remove('hidden'); el('loadingText').textContent = 'AI মুখ ও ঘাড় সোজা করছে...';
+  try {
+    await ensureSegAnalysis(false);
+    if (!state.retouchLandmarks) throw new Error('ছবিতে স্পষ্ট মুখ পাওয়া যায়নি বা Face AI লোড হয়নি।');
+    const lm = state.retouchLandmarks, w = state.imgW, h = state.imgH;
+    const le = { x: (lm[33].x + lm[133].x) * 0.5 * w, y: (lm[33].y + lm[133].y) * 0.5 * h }, re = { x: (lm[263].x + lm[362].x) * 0.5 * w, y: (lm[263].y + lm[362].y) * 0.5 * h };
+    const fixA = Math.max(-20, Math.min(20, -Math.round(Math.atan2(re.y - le.y, re.x - le.x) * (180 / Math.PI) * 10) / 10));
+    state.fineAngle = fixA; el('tiltRange').value = fixA; el('tiltVal').textContent = fixA + '°';
+    state.chinNormY = Math.max(0.35, Math.min(0.85, lm[152].y)); state.suitAnchor = buildFaceAnchorFromLandmarks(lm);
+    const faceH = Math.hypot((lm[152].x - lm[10].x) * w, (lm[152].y - lm[10].y) * h), { w: pw, h: ph, free } = getEditorTargetSize(), baseS = getBaseScale(pw, ph);
+    if (!free && faceH > 20) {
+      state.zoom = Math.round(Math.max(0.65, Math.min(2.6, (0.45 * ph) / (faceH * baseS))) * 100) / 100;
+      el('zoomRange').value = state.zoom; el('zoomVal').textContent = Math.round(state.zoom * 100) + '%';
+      const ts = baseS * state.zoom, rad = (fixA * Math.PI) / 180, dx = (le.x + re.x) / 2 - w / 2, dy = (le.y + re.y) / 2 - h / 2;
+      state.panX = -(dx * Math.cos(rad) - dy * Math.sin(rad)) * ts; state.panY = (ph * 0.36 - ph / 2) - (dx * Math.sin(rad) + dy * Math.cos(rad)) * ts;
+    }
+    const yaw = (lm[1].x - lm[234].x) / Math.max(0.01, lm[454].x - lm[234].x), m = el('alignMsg'); m.classList.remove('hidden');
+    m.textContent = (yaw >= 0.38 && yaw <= 0.62) ? `✅ মাথা (${fixA}°) সোজা ও সেন্টার হয়েছে।` : `✅ মাথা সোজা (${fixA}°) হয়েছে (মুখ কিছুটা পাশ ফেরা)।`;
+    scheduleRender();
+  } catch (e) { alert(e.message); } finally { el('loadingOverlay').classList.add('hidden'); }
+}
+
+function resetAlignment(doR = true) { state.fineAngle = 0; state.shoulderLevel = 0; el('tiltRange').value = 0; el('tiltVal').textContent = '0°'; el('shoulderRange').value = 0; el('shoulderVal').textContent = '0'; el('alignMsg').classList.add('hidden'); if (doR) scheduleRender(); }
+function warpShouldersCanvas(src, chinY, lvl) {
+  if (lvl === 0) return src;
+  const w = src.width, h = src.height, out = document.createElement('canvas'); out.width = w; out.height = h;
+  const ctx = out.getContext('2d'), ny = Math.max(10, Math.min(h - 40, Math.round(chinY * h))), midY = Math.round(ny + (h - ny) * 0.42), maxS = Math.floor((h - ny) * 0.25);
+  ctx.drawImage(src, 0, 0, w, ny, 0, 0, w, ny);
+  for (let x = 0; x < w; x += 3) { const sw = Math.min(3, w - x), sh = Math.max(-maxS, Math.min(maxS, ((x + sw / 2 - w / 2) / (w / 2)) * lvl * (h / 500))); ctx.drawImage(src, x, ny, sw, midY - ny, x, ny, sw, (midY - sh) - ny); ctx.drawImage(src, x, midY, sw, h - midY, x, midY - sh, sw, h - (midY - sh)); }
+  return out;
+}
+
+async function runSingleAI() {
+  if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!');
+  if (cropState.active) cancelCropMode();
+  el('loadingOverlay').classList.remove('hidden'); el('loadingText').textContent = 'AI ব্যাকগ্রাউন্ড আলাদা করছে...';
+  try {
+    const res = await generateAiMaskCanvas(state.sourceCanvas, el('aiEngineSelect').value, p => el('loadingText').textContent = `HD AI (${p}%)`);
+    state.aiMaskCanvas.getContext('2d').clearRect(0, 0, state.imgW, state.imgH); state.aiMaskCanvas.getContext('2d').drawImage(res.maskCanvas, 0, 0, state.imgW, state.imgH);
+    if (res.hairMask) state.hairMaskCanvas = res.hairMask;
+    if (res.clothesMask) state.clothesMaskCanvas = res.clothesMask;
+    state.hasMask = true; if (state.bgType === 'original') state.bgType = 'color';
+    state.edgeShrink = res.engineUsed === 'classic' ? 2 : 1; state.threshold = res.engineUsed === 'classic' ? 155 : 135; state.feather = 1;
+    el('shrinkRange').value = state.edgeShrink; el('shrinkVal').textContent = state.edgeShrink + 'px'; el('threshRange').value = state.threshold; el('threshVal').textContent = state.threshold; el('featherRange').value = 1; el('featherVal').textContent = '1';
+    el('aiTuningBox').classList.remove('hidden'); el('blurSliderBox').classList.toggle('hidden', state.bgType !== 'blur');
+    buildFinalMask();
+    if (state.suitAnchor) { const sh = measureRealShoulderWidth(state.suitAnchor.cx, state.suitAnchor.chinY || state.suitAnchor.cy, state.suitAnchor.headW); if (sh) state.suitAnchor.shRatio = sh; }
+    scheduleRender();
+  } catch (e) { alert('AI সমস্যা: ' + e.message); } finally { el('loadingOverlay').classList.add('hidden'); }
+}
+
+function erodeAlpha(arr, w, h, r) {
+  if (r <= 0) return arr;
+  const tmp = new Uint8ClampedArray(w * h), out = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0, row = y * w; x < w; x++) { let m = 255; for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) if (arr[row + k] < m) m = arr[row + k]; tmp[row + x] = m; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 255; for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) if (tmp[k * w + x] < m) m = tmp[k * w + x]; out[y * w + x] = m; }
+  return out;
+}
+
+function buildFinalMask() {
+  if (!state.hasMask) return;
+  const w = state.imgW, h = state.imgH, t = document.createElement('canvas'); t.width = w; t.height = h;
+  const tx = t.getContext('2d'); if (state.feather > 0) tx.filter = `blur(${state.feather}px)`; tx.drawImage(state.aiMaskCanvas, 0, 0, w, h); tx.filter = 'none';
+  const id = tx.getImageData(0, 0, w, h), d = id.data; let al = new Uint8ClampedArray(w * h), th = state.threshold;
+  for (let p = 0, i = 3; p < al.length; p++, i += 4) al[p] = d[i] < th - 24 ? 0 : (d[i] > th + 24 ? 255 : Math.round(((d[i] - th + 24) / 48) * 255));
+  if (state.edgeShrink > 0) al = erodeAlpha(al, w, h, state.edgeShrink);
+  for (let p = 0, i = 3; p < al.length; p++, i += 4) d[i] = al[p]; tx.putImageData(id, 0, 0);
+  const fx = state.finalMaskCanvas.getContext('2d'); fx.clearRect(0, 0, w, h); fx.drawImage(t, 0, 0);
+  fx.globalCompositeOperation = 'source-over'; fx.drawImage(state.restoreCanvas, 0, 0); fx.globalCompositeOperation = 'destination-out'; fx.drawImage(state.eraseCanvas, 0, 0); fx.globalCompositeOperation = 'source-over';
+  const sx = state.subjectCanvas.getContext('2d'); sx.clearRect(0, 0, w, h); sx.drawImage(state.sourceCanvas, 0, 0); sx.globalCompositeOperation = 'destination-in'; sx.drawImage(state.finalMaskCanvas, 0, 0); sx.globalCompositeOperation = 'source-over';
+}
+
+let _fxCanvas = document.createElement('canvas'), _noClothCanvas = document.createElement('canvas');
+function renderComposition(targetCanvas, tW, tH) {
+  const ctx = targetCanvas.getContext('2d'); targetCanvas.width = tW; targetCanvas.height = tH; ctx.clearRect(0, 0, tW, tH);
+  if (state.bgType === 'color' && state.hasMask) { ctx.fillStyle = state.bgColor; ctx.fillRect(0, 0, tW, tH); }
+  else if (state.bgType === 'blur' && state.hasMask) { ctx.save(); applyTransform(ctx, tW, tH); ctx.filter = `blur(${state.blurAmount}px) brightness(${state.brightness}%) contrast(${state.contrast}%) saturate(${state.saturate}%)`; ctx.drawImage(state.sourceCanvas, -state.imgW / 2, -state.imgH / 2); ctx.restore(); }
+
+  let img = (state.hasMask && state.bgType !== 'original') ? state.subjectCanvas : state.sourceCanvas;
+  if (state.shoulderLevel !== 0 && state.suitId === 'none') img = warpShouldersCanvas(img, state.chinNormY, state.shoulderLevel);
+
+  if (state.suitId !== 'none' && state.cleanOldClothes && state.hasMask && state.bgType !== 'original' && state.clothesMaskCanvas) {
+    _noClothCanvas.width = state.imgW; _noClothCanvas.height = state.imgH;
+    const nctx = _noClothCanvas.getContext('2d'); nctx.clearRect(0, 0, state.imgW, state.imgH); nctx.drawImage(img, 0, 0);
+    nctx.save(); nctx.globalCompositeOperation = 'destination-out'; nctx.filter = 'blur(2px)';
+   [[-3,0],[3,0],[0,-3],[0,3],[0,0]].forEach(([dx, dy]) => nctx.drawImage(state.clothesMaskCanvas, dx, dy));
+    nctx.restore(); img = _noClothCanvas;
+  }
+
+  _fxCanvas.width = tW; _fxCanvas.height = tH; const fx = _fxCanvas.getContext('2d');
+  fx.save(); applyTransform(fx, tW, tH);
+  if (state.brightness !== 100 || state.contrast !== 100 || state.saturate !== 100) fx.filter = `brightness(${state.brightness}%) contrast(${state.contrast}%) saturate(${state.saturate}%)`;
+
+  if (state.suitId !== 'none') {
+    const m = getSuitMetrics(), a = m.anchor, sc = getCachedSuitCanvas(state.suitId, m.wMod, m.neckMod, m.lapMod), scale = m.u / sc.u;
+    const mcx = m.cx - state.imgW / 2, mcy = m.cy - state.imgH / 2;
+    const acx = a.cx - state.imgW / 2, achinY = (a.chinY || a.cy) - state.imgH / 2;
+
+    if (state.cleanOldClothes) drawBehindNeckFill(fx, acx, achinY, a.headW, mcx, mcy, m.u);
+
+    fx.save();
+    if (state.cleanOldClothes) {
+      const shW = sc.shW * scale, armW = sc.armW * scale, shY = mcy + 0.42 * m.u, botY = mcy + 3.0 * m.u;
+      fx.beginPath();
+      fx.moveTo(-state.imgW, -state.imgH); fx.lineTo(state.imgW, -state.imgH);
+      fx.lineTo(state.imgW, shY); fx.lineTo(mcx + shW * 0.96, shY); fx.lineTo(mcx + armW * 0.96, botY);
+      fx.lineTo(mcx - armW * 0.96, botY); fx.lineTo(mcx - shW * 0.96, shY); fx.lineTo(-state.imgW, shY);
+      fx.closePath(); fx.clip();
+    }
+    fx.drawImage(img, -state.imgW / 2, -state.imgH / 2);
+    if (state.smooth > 0) { fx.globalAlpha = state.smooth / 100; fx.filter = `brightness(${state.brightness}%) contrast(${state.contrast}%) saturate(${state.saturate}%) blur(2px)`; fx.drawImage(img, -state.imgW / 2, -state.imgH / 2); fx.globalAlpha = 1; }
+    fx.restore();
+
+    fx.drawImage(sc.canvas, mcx - sc.cx * scale, mcy - sc.cy * scale, sc.canvas.width * scale, sc.canvas.height * scale);
+  } else {
+    fx.drawImage(img, -state.imgW / 2, -state.imgH / 2);
+    if (state.smooth > 0) { fx.globalAlpha = state.smooth / 100; fx.filter = `brightness(${state.brightness}%) contrast(${state.contrast}%) saturate(${state.saturate}%) blur(2px)`; fx.drawImage(img, -state.imgW / 2, -state.imgH / 2); fx.globalAlpha = 1; }
+  }
+  fx.restore();
+  if (state.warmth !== 0) { fx.save(); fx.globalCompositeOperation = 'source-atop'; fx.fillStyle = state.warmth > 0 ? `rgba(255,145,0,${state.warmth / 180})` : `rgba(0,140,255,${Math.abs(state.warmth) / 180})`; fx.fillRect(0, 0, tW, tH); fx.restore(); }
+  ctx.drawImage(_fxCanvas, 0, 0);
+  if (state.borderEnabled) { const bw = Math.max(2, Math.round(tW * 0.012)); ctx.strokeStyle = state.borderColor; ctx.lineWidth = bw * 2; ctx.strokeRect(0, 0, tW, tH); }
+}
+
+const getBaseScale = (w, h) => Math.max(w / state.imgW, h / state.imgH);
+function applyTransform(ctx, tW, tH) {
+  const ts = getBaseScale(tW, tH) * state.zoom, r = tW / getEditorTargetSize().w;
+  ctx.translate(tW / 2 + state.panX * r, tH / 2 + state.panY * r);
+  if (state.fineAngle) ctx.rotate((state.fineAngle * Math.PI) / 180);
+  ctx.scale(ts, ts);
+}
+function renderEditor() { if (!state.hasImage) return; if (cropState.active) return renderCropEditor(); const { w, h, free } = getEditorTargetSize(); renderComposition(el('editorCanvas'), w, h); el('faceGuideSvg').classList.toggle('hidden', !state.showGuide || free); }
+
+const getCropTargetAspect = () => { const d = getPresetPx(state.preset); return d.free ? null : d.w / d.h; };
+function initCropRect() {
+  const w = state.imgW, h = state.imgH, a = getCropTargetAspect(); let cw = Math.round(w * 0.8), ch = Math.round(h * 0.8);
+  if (a) { if (w / h > a) { ch = Math.round(h * 0.85); cw = Math.round(ch * a); } else { cw = Math.round(w * 0.85); ch = Math.round(cw / a); } }
+  cropState.rect = { x: Math.round((w - cw) / 2), y: Math.round((h - ch) * 0.35), w: cw, h: ch };
+}
+function toggleCropMode() { if (!state.hasImage) return alert('আগে ছবি সিলেক্ট করুন!'); cropState.active ? cancelCropMode() : enterCropMode(); }
+function enterCropMode() { cropState.active = true; initCropRect(); el('faceGuideSvg').classList.add('hidden'); el('cropTopBanner').classList.remove('hidden'); el('cropActionsSide').classList.remove('hidden'); el('cropToggleBtn').classList.add('hidden'); renderCropEditor(); }
+function cancelCropMode() { cropState.active = false; cropState.dragMode = null; el('cropTopBanner').classList.add('hidden'); el('cropActionsSide').classList.add('hidden'); el('cropToggleBtn').classList.remove('hidden'); renderEditor(); }
+function renderCropEditor() {
+  const c = el('editorCanvas'), s = 600 / Math.max(state.imgW, state.imgH); cropState.dispScale = s; const cw = Math.round(state.imgW * s), ch = Math.round(state.imgH * s); c.width = cw; c.height = ch;
+  const ctx = c.getContext('2d'), full = document.createElement('canvas'); full.width = cw; full.height = ch; const f = full.getContext('2d');
+  if (state.hasMask && state.bgType === 'color') { f.fillStyle = state.bgColor; f.fillRect(0, 0, cw, ch); f.drawImage(state.subjectCanvas, 0, 0, cw, ch); }
+  else if (state.hasMask && state.bgType === 'transparent') f.drawImage(state.subjectCanvas, 0, 0, cw, ch); else f.drawImage(state.sourceCanvas, 0, 0, cw, ch);
+  ctx.drawImage(full, 0, 0); ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.fillRect(0, 0, cw, ch);
+  const r = cropState.rect, rx = r.x * s, ry = r.y * s, rw = r.w * s, rh = r.h * s;
+  ctx.save(); ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip(); ctx.drawImage(full, 0, 0); ctx.restore();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.strokeRect(rx, ry, rw, rh);
+ [{ x: rx, y: ry }, { x: rx + rw, y: ry }, { x: rx, y: ry + rh }, { x: rx + rw, y: ry + rh }].forEach(p => { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
+}
+const cropSlice = (src, r) => { const o = document.createElement('canvas'); o.width = Math.max(10, Math.round(r.w)); o.height = Math.max(10, Math.round(r.h)); o.getContext('2d').drawImage(src, r.x, r.y, r.w, r.h, 0, 0, o.width, o.height); return o; };
+const cloneCv = src => { const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0); return c; };
+function shiftAnchor(a, dx, dy) { return a ? { ...a, cx: a.cx + dx, cy: a.cy + dy, chinY: (a.chinY || a.cy) + dy } : null; }
+function applyCrop() {
+  if (!cropState.active) return; const r = cropState.rect;
+  if (!state.preCropBackup) state.preCropBackup = { rawSourceCanvas: cloneCv(state.rawSourceCanvas), sourceCanvas: cloneCv(state.sourceCanvas), hasMask: state.hasMask, aiMaskCanvas: cloneCv(state.aiMaskCanvas), restoreCanvas: cloneCv(state.restoreCanvas), eraseCanvas: cloneCv(state.eraseCanvas), clothesMaskCanvas: state.clothesMaskCanvas ? cloneCv(state.clothesMaskCanvas) : null, hairMaskCanvas: state.hairMaskCanvas ? cloneCv(state.hairMaskCanvas) : null, suitAnchor: state.suitAnchor ? { ...state.suitAnchor } : null };
+  state.rawSourceCanvas = cropSlice(state.rawSourceCanvas, r); state.sourceCanvas = cropSlice(state.sourceCanvas, r); state.imgW = state.sourceCanvas.width; state.imgH = state.sourceCanvas.height;
+  state.suitAnchor = shiftAnchor(state.suitAnchor, -r.x, -r.y); state.retouchLandmarks = null; state.healStrokes = [];
+  if (state.clothesMaskCanvas) state.clothesMaskCanvas = cropSlice(state.clothesMaskCanvas, r);
+  if (state.hairMaskCanvas) state.hairMaskCanvas = cropSlice(state.hairMaskCanvas, r);
+  if (state.hasMask) {
+    state.aiMaskCanvas = cropSlice(state.aiMaskCanvas, r); state.restoreCanvas = cropSlice(state.restoreCanvas, r); state.eraseCanvas = cropSlice(state.eraseCanvas, r);
+    state.finalMaskCanvas.width = state.imgW; state.finalMaskCanvas.height = state.imgH; state.subjectCanvas.width = state.imgW; state.subjectCanvas.height = state.imgH; buildFinalMask();
+  } else [state.aiMaskCanvas, state.restoreCanvas, state.eraseCanvas, state.finalMaskCanvas, state.subjectCanvas].forEach(cv => { cv.width = state.imgW; cv.height = state.imgH; });
+  resetTransform(false); el('undoCropBtn').classList.remove('hidden'); cancelCropMode();
+  if (state.hairBlackStrength > 0 || state.beardStrength > 0 || state.spotStrength > 0) applyFaceRetouch();
+}
+function undoCrop() {
+  if (!state.preCropBackup) return; const b = state.preCropBackup;
+  Object.assign(state, { rawSourceCanvas: b.rawSourceCanvas, sourceCanvas: b.sourceCanvas, imgW: b.sourceCanvas.width, imgH: b.sourceCanvas.height, hasMask: b.hasMask, aiMaskCanvas: b.aiMaskCanvas, restoreCanvas: b.restoreCanvas, eraseCanvas: b.eraseCanvas, clothesMaskCanvas: b.clothesMaskCanvas, hairMaskCanvas: b.hairMaskCanvas, suitAnchor: b.suitAnchor, preCropBackup: null, retouchLandmarks: null });
+  state.finalMaskCanvas.width = state.imgW; state.finalMaskCanvas.height = state.imgH; state.subjectCanvas.width = state.imgW; state.subjectCanvas.height = state.imgH;
+  el('undoCropBtn').classList.add('hidden'); if (state.hasMask) buildFinalMask(); resetTransform(false); renderEditor();
+}
+
+function tfCanvas(src, deg, flipH) {
+  const c = document.createElement('canvas'), r90 = Math.abs(deg % 180) === 90; c.width = r90 ? src.height : src.width; c.height = r90 ? src.width : src.height;
+  const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); if (deg) x.rotate(deg * Math.PI / 180); if (flipH) x.scale(-1, 1); x.drawImage(src, -src.width / 2, -src.height / 2); return c;
+}
+function rotateImg(deg) {
+  if (!state.hasImage) return;
+  state.rawSourceCanvas = tfCanvas(state.rawSourceCanvas, deg, false); state.sourceCanvas = tfCanvas(state.sourceCanvas, deg, false);
+  state.imgW = state.sourceCanvas.width; state.imgH = state.sourceCanvas.height; state.suitAnchor = null; state.retouchLandmarks = null;
+  if (state.clothesMaskCanvas) state.clothesMaskCanvas = tfCanvas(state.clothesMaskCanvas, deg, false);
+  if (state.hairMaskCanvas) state.hairMaskCanvas = tfCanvas(state.hairMaskCanvas, deg, false);
+  if (state.hasMask) { state.aiMaskCanvas = tfCanvas(state.aiMaskCanvas, deg, false); state.restoreCanvas = tfCanvas(state.restoreCanvas, deg, false); state.eraseCanvas = tfCanvas(state.eraseCanvas, deg, false); state.finalMaskCanvas.width = state.imgW; state.finalMaskCanvas.height = state.imgH; state.subjectCanvas.width = state.imgW; state.subjectCanvas.height = state.imgH; buildFinalMask(); }
+  if (cropState.active) initCropRect(); if (state.suitId !== 'none') autoFitSuitWithAI(true); else scheduleRender();
+}
+function flipImg() {
+  if (!state.hasImage) return;
+  state.rawSourceCanvas = tfCanvas(state.rawSourceCanvas, 0, true); state.sourceCanvas = tfCanvas(state.sourceCanvas, 0, true); state.retouchLandmarks = null;
+  if (state.clothesMaskCanvas) state.clothesMaskCanvas = tfCanvas(state.clothesMaskCanvas, 0, true);
+  if (state.hairMaskCanvas) state.hairMaskCanvas = tfCanvas(state.hairMaskCanvas, 0, true);
+  if (state.suitAnchor) state.suitAnchor.cx = state.imgW - state.suitAnchor.cx;
+  if (state.hasMask) { state.aiMaskCanvas = tfCanvas(state.aiMaskCanvas, 0, true); state.restoreCanvas = tfCanvas(state.restoreCanvas, 0, true); state.eraseCanvas = tfCanvas(state.eraseCanvas, 0, true); buildFinalMask(); }
+  scheduleRender();
+}
+
+async function setBg(t) { if (!state.hasImage) return; if (t !== 'original' && !state.hasMask) { state.bgType = t; return runSingleAI(); } state.bgType = t; el('blurSliderBox').classList.toggle('hidden', t !== 'blur'); scheduleRender(); }
+async function setBgColor(h) { state.bgColor = h; el('customBgColor').value = h; await setBg('color'); }
+function updateParam(k, v, id, s) { state[k] = v; el(id).textContent = v + s; scheduleRender(); }
+function updateMaskSetting(k, v, id, s = '') { state[k] = v; el(id).textContent = v + s; buildFinalMask(); scheduleRender(); }
+function changePreset(v) { state.preset = v; el('customSizeBox').classList.toggle('hidden', v !== 'custom'); if (cropState.active) initCropRect(); scheduleRender(); }
+function onCustomSizeChange() { if (cropState.active) initCropRect(); scheduleRender(); }
+function resetTransform(r = true) { state.zoom = 1; state.panX = 0; state.panY = 0; el('zoomRange').value = 1; el('zoomVal').textContent = '100%'; if (r) scheduleRender(); }
+function resetFilters(r = true) { Object.assign(state, { brightness: 100, contrast: 100, saturate: 100, warmth: 0, smooth: 0 }); el('briRange').value = 100; el('briVal').textContent = '100%'; el('conRange').value = 100; el('conVal').textContent = '100%'; el('satRange').value = 100; el('satVal').textContent = '100%'; el('warmRange').value = 0; el('warmVal').textContent = '0'; el('smoothRange').value = 0; el('smoothVal').textContent = '0%'; if (r) scheduleRender(); }
+function autoEnhance() { Object.assign(state, { brightness: 108, contrast: 110, saturate: 108, smooth: 18, warmth: 4 }); el('briRange').value = 108; el('briVal').textContent = '108%'; el('conRange').value = 110; el('conVal').textContent = '110%'; el('satRange').value = 108; el('satVal').textContent = '108%'; el('smoothRange').value = 18; el('smoothVal').textContent = '18%'; el('warmRange').value = 4; el('warmVal').textContent = '4'; scheduleRender(); }
+function setTool(t) {
+  state.tool = t;
+ ['Move','Erase','Restore'].forEach(n => { el('tool' + n).className = n.toLowerCase() === t ? 'py-1 rounded text-[10px] font-semibold bg-blue-600 text-white' : 'sbtn'; });
+  el('toolPick').className = t === 'pick' ? 'flex-1 py-1.5 rounded text-[10px] font-semibold bg-amber-500 text-slate-950' : 'flex-1 sbtn py-1.5 font-semibold';
+  el('toolHeal').className = t === 'heal' ? 'flex-1 py-1.5 rounded text-[10px] font-semibold bg-teal-600 text-white' : 'flex-1 sbtn py-1.5 font-semibold';
+  el('brushSizeBox').classList.toggle('hidden', t !== 'erase' && t !== 'restore');
+  el('healSizeBox').classList.toggle('hidden', t !== 'heal' && t !== 'pick');
+  el('healTopBanner').classList.toggle('hidden', t !== 'heal' && t !== 'pick');
+  if (t === 'pick') el('healBannerText').textContent = '🎯 ছবির পরিষ্কার জায়গায় টাচ করে রঙ নিন।';
+  else if (t === 'heal') el('healBannerText').textContent = state.usePickedColor ? '🩹 পিক করা রঙ দিয়ে দাগের ওপর টানুন।' : '🩹 অটো ম্যাচিং ব্রাশ: দাগের ওপর টানুন।';
+  el('editorCanvas').style.cursor = t === 'move' ? 'grab' : 'crosshair';
+}
+function clearManualBrush() { state.restoreCanvas.getContext('2d').clearRect(0, 0, state.imgW, state.imgH); state.eraseCanvas.getContext('2d').clearRect(0, 0, state.imgW, state.imgH); buildFinalMask(); scheduleRender(); }
+
+let isDrag = false, lastP = null;
+const getPtr = e => { const c = el('editorCanvas'), r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) * (c.width / r.width), y: (e.clientY - r.top) * (c.height / r.height) }; };
+function p2i(px, py) {
+  const c = el('editorCanvas'), ts = getBaseScale(c.width, c.height) * state.zoom;
+  let x = (px - (c.width / 2 + state.panX)) / ts, y = (py - (c.height / 2 + state.panY)) / ts;
+  if (state.fineAngle) { const rad = -state.fineAngle * Math.PI / 180; const rx = x * Math.cos(rad) - y * Math.sin(rad); y = x * Math.sin(rad) + y * Math.cos(rad); x = rx; }
+  return { x: x + state.imgW / 2, y: y + state.imgH / 2, scale: ts };
+}
+function paintBrush(px, py) {
+  if (state.tool === 'heal') {
+    const pt = p2i(px, py), rad = (state.healBrushSize / 2) / pt.scale, col = state.usePickedColor ? { ...state.pickedColor } : null;
+    state.healStrokes.push({ x: pt.x, y: pt.y, r: rad, col, str: state.healStrength });
+    paintManualHeal(state.sourceCanvas, pt.x, pt.y, rad, col, state.healStrength);
+    if (state.hasMask) buildFinalMask(); scheduleRender(); return;
+  }
+  if (!state.hasMask) return;
+  const pt = p2i(px, py), rad = (state.brushSize / 2) / pt.scale, tC = state.tool === 'erase' ? state.eraseCanvas : state.restoreCanvas, oC = state.tool === 'erase' ? state.restoreCanvas : state.eraseCanvas;
+  const tx = tC.getContext('2d'); tx.fillStyle = '#fff'; tx.beginPath(); tx.arc(pt.x, pt.y, rad, 0, Math.PI * 2); tx.fill();
+  const ox = oC.getContext('2d'); ox.save(); ox.globalCompositeOperation = 'destination-out'; ox.beginPath(); ox.arc(pt.x, pt.y, rad, 0, Math.PI * 2); ox.fill(); ox.restore();
+  buildFinalMask(); scheduleRender();
+}
+
+const edC = el('editorCanvas');
+edC.addEventListener('pointerdown', e => {
+  if (!state.hasImage) return;
+  isDrag = true; edC.setPointerCapture(e.pointerId); const pt = getPtr(e); lastP = pt;
+  if (cropState.active) {
+    const ix = pt.x / cropState.dispScale, iy = pt.y / cropState.dispScale, r = cropState.rect, tol = 28 / cropState.dispScale;
+    cropState.startPtr = { x: ix, y: iy }; cropState.startRect = { ...r }; let hit = null;
+    for (const c of [{ id:'nw', x:r.x, y:r.y }, { id:'ne', x:r.x+r.w, y:r.y }, { id:'sw', x:r.x, y:r.y+r.h }, { id:'se', x:r.x+r.w, y:r.y+r.h }]) if (Math.hypot(ix - c.x, iy - c.y) <= tol) { hit = c.id; break; }
+    cropState.dragMode = hit || (ix >= r.x && ix <= r.x + r.w && iy >= r.y && iy <= r.y + r.h ? 'move' : null); return;
+  }
+  if (state.tool === 'pick') { const ip = p2i(pt.x, pt.y); pickColorFromImage(ip.x, ip.y); isDrag = false; return; }
+  if (state.tool !== 'move') paintBrush(pt.x, pt.y);
+});
+edC.addEventListener('pointermove', e => {
+  if (!isDrag || !state.hasImage) return; const pt = getPtr(e);
+  if (cropState.active) {
+    if (!cropState.dragMode) return;
+    const ix = pt.x / cropState.dispScale, iy = pt.y / cropState.dispScale, dx = ix - cropState.startPtr.x, dy = iy - cropState.startPtr.y, sr = cropState.startRect, a = getCropTargetAspect();
+    if (cropState.dragMode === 'move') { cropState.rect.x = Math.max(0, Math.min(state.imgW - sr.w, sr.x + dx)); cropState.rect.y = Math.max(0, Math.min(state.imgH - sr.h, sr.y + dy)); }
+    else {
+      let nx = sr.x, ny = sr.y, nw = sr.w, nh = sr.h, m = cropState.dragMode;
+      if (m.includes('e')) nw = Math.max(50, sr.w + dx); if (m.includes('w')) { nw = Math.max(50, sr.w - dx); nx = sr.x + sr.w - nw; }
+      if (m.includes('s')) nh = Math.max(50, sr.h + dy); if (m.includes('n')) { nh = Math.max(50, sr.h - dy); ny = sr.y + sr.h - nh; }
+      if (a) { if (Math.abs(dx) > Math.abs(dy)) { nh = nw / a; if (m.includes('n')) ny = sr.y + sr.h - nh; } else { nw = nh * a; if (m.includes('w')) nx = sr.x + sr.w - nw; } }
+      nx = Math.max(0, nx); ny = Math.max(0, ny); if (nx + nw > state.imgW) { nw = state.imgW - nx; if (a) nh = nw / a; } if (ny + nh > state.imgH) { nh = state.imgH - ny; if (a) nw = nh * a; }
+      if (nw >= 50 && nh >= 50) cropState.rect = { x: nx, y: ny, w: nw, h: nh };
+    }
+    return renderCropEditor();
+  }
+  if (state.tool === 'move') { state.panX += pt.x - lastP.x; state.panY += pt.y - lastP.y; lastP = pt; scheduleRender(); }
+  else if (state.tool !== 'pick') { paintBrush(pt.x, pt.y); lastP = pt; }
+});
+edC.addEventListener('pointerup', () => { isDrag = false; cropState.dragMode = null; });
+edC.addEventListener('pointercancel', () => { isDrag = false; cropState.dragMode = null; });
+
+function renderExportCanvas() { const { exportW, exportH } = getEditorTargetSize(), o = document.createElement('canvas'); renderComposition(o, exportW, exportH); return o; }
+
+function downloadSingle(fmt) {
+  if (!state.hasImage) return;
+  if (cropState.active) applyCrop();
+  const out = renderExportCanvas(), mime = fmt === 'png' ? 'image/png' : 'image/jpeg', fname = `studio-ai.${fmt === 'png' ? 'png' : 'jpg'}`;
+  if (fmt === 'jpeg' && state.bgType === 'transparent') {
+    const t = document.createElement('canvas'); t.width = out.width; t.height = out.height; const tx = t.getContext('2d'); tx.fillStyle = '#fff'; tx.fillRect(0, 0, t.width, t.height); tx.drawImage(out, 0, 0);
+    exportCanvasReliable(t, fname, mime, '⬇ একক ছবি সেভ করুন');
+  } else {
+    exportCanvasReliable(out, fname, mime, '⬇ একক ছবি সেভ করুন');
+  }
+}
+
+let camStream = null;
+async function openCamera() { try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }); el('cameraVideo').srcObject = camStream; el('cameraModal').classList.remove('hidden'); } catch (e) { alert('ক্যামেরা সমস্যা: ' + e.message); } }
+function closeCamera() { camStream?.getTracks().forEach(t => t.stop()); camStream = null; el('cameraModal').classList.add('hidden'); }
+function captureCamera() { const v = el('cameraVideo'), c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); closeCamera(); loadCanvasIntoEditor(c); }
+
+// BATCH & OPTIMIZED A4 PRINT SHEET
+const batchItems = [];
+function addCurrentToBatch() {
+  if (!state.hasImage) return; if (cropState.active) applyCrop();
+  const out = renderExportCanvas(), thumb = out.toDataURL('image/jpeg', 0.92);
+  if (state.editingBatchId) {
+    const it = batchItems.find(x => x.id === state.editingBatchId);
+    if (it) { Object.assign(it, { processedCanvas: out, thumbUrl: thumb, bgRemoved: state.hasMask }); state.editingBatchId = null; updateBatchUI(); return switchTab('batch'); }
+  }
+  batchItems.push({ id: Date.now() + Math.random(), name: 'ছবি #' + (batchItems.length + 1), sourceCanvas: state.sourceCanvas, processedCanvas: out, thumbUrl: thumb, copies: 4 });
+  updateBatchUI(); switchTab('batch');
+}
+el('batchUpload').addEventListener('change', async e => {
+  for (const f of Array.from(e.target.files)) {
+    const c = await imageFileToCanvas(f, 1000), cr = smartCrop(c, getPresetPx(el('batchPreset').value));
+    batchItems.push({ id: Date.now() + Math.random(), name: f.name, sourceCanvas: c, processedCanvas: cr, thumbUrl: cr.toDataURL('image/jpeg', 0.85), copies: 4 });
+  }
+  e.target.value = ''; updateBatchUI(); renderPrintSheet();
+});
+function smartCrop(src, dim, mask = null, bg = null) {
+  const o = document.createElement('canvas'); o.width = dim.w; o.height = dim.h; const ctx = o.getContext('2d');
+  if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, o.width, o.height); }
+  let sx = 0, sy = 0, sw = src.width, sh = src.height, tr = dim.w / dim.h;
+  if (mask) {
+    const mw = mask.width, mh = mask.height, d = mask.getContext('2d').getImageData(0, 0, mw, mh).data;
+    let minY = mh, maxY = 0, minX = mw, maxX = 0, sX = 0, cnt = 0;
+    for (let y = 0; y < mh; y += 2) for (let x = 0; x < mw; x += 2) if (d[(y * mw + x) * 4 + 3] > 128) { if (y < minY) minY = y; if (y > maxY) maxY = y; if (x < minX) minX = x; if (x > maxX) maxX = x; }
+    if (maxY > minY) {
+      for (let y = minY; y <= minY + (maxY - minY) * 0.25; y += 2) for (let x = minX; x <= maxX; x += 2) if (d[(y * mw + x) * 4 + 3] > 128) { sX += x; cnt++; }
+      let cH = (maxY - minY < mh * 0.72 || minY > mh * 0.18) ? Math.min(mh, Math.max((maxY - minY) * 0.58, mh * 0.55)) : mh, cW = cH * tr;
+      if (cW > mw) { cW = mw; cH = cW / tr; }
+      sx = Math.max(0, Math.min(mw - cW, (cnt ? sX / cnt : (minX + maxX) / 2) - cW / 2)); sy = Math.max(0, Math.min(mh - cH, minY - cH * 0.08)); sw = cW; sh = cH;
+    }
+  } else { if (sw / sh > tr) { sw = sh * tr; sx = (src.width - sw) / 2; } else { sh = sw / tr; sy = (src.height - sh) * 0.2; } }
+  ctx.drawImage(src, sx, sy, sw, sh, 0, 0, o.width, o.height); return o;
+}
+async function processAllBatchAI() {
+  if (!batchItems.length) return alert('আগে ছবি আপলোড করুন!');
+  const dim = getPresetPx(el('batchPreset').value), bg = el('batchBgColor').value;
+  el('batchAiBtn').disabled = true; el('batchProgressBox').classList.remove('hidden');
+  for (let i = 0; i < batchItems.length; i++) {
+    const it = batchItems[i], p = Math.round((i / batchItems.length) * 100);
+    el('batchProgText').textContent = `AI (${i+1}/${batchItems.length})`; el('batchProgPct').textContent = p + '%'; el('batchProgBar').style.width = p + '%';
+    try {
+      const { maskCanvas } = await generateAiMaskCanvas(it.sourceCanvas, 'smart'), w = it.sourceCanvas.width, h = it.sourceCanvas.height;
+      const fg = document.createElement('canvas'); fg.width = w; fg.height = h; const fx = fg.getContext('2d');
+      fx.drawImage(it.sourceCanvas, 0, 0); fx.globalCompositeOperation = 'destination-in'; fx.drawImage(maskCanvas, 0, 0);
+      const cr = smartCrop(fg, dim, maskCanvas, bg); it.processedCanvas = cr; it.thumbUrl = cr.toDataURL('image/jpeg', 0.92);
+    } catch (e) {}
+  }
+  el('batchProgPct').textContent = '100%'; el('batchProgBar').style.width = '100%'; el('batchProgText').textContent = 'সম্পন্ন!';
+  el('batchAiBtn').disabled = false; updateBatchUI(); renderPrintSheet();
+}
+function updateBatchUI() {
+  const b = el('batchCountBadge'); b.textContent = batchItems.length; b.classList.toggle('hidden', !batchItems.length);
+  el('batchList').innerHTML = batchItems.length ? batchItems.map((it, i) => `
+    <div class="bg-slate-800/80 border border-slate-700 p-1.5 rounded-lg space-y-1">
+      <div class="flex items-center gap-1.5">
+        <img src="${it.thumbUrl}" class="w-8 h-10 object-cover rounded border border-slate-600 shrink-0" />
+        <div class="flex-1 min-w-0">
+          <p class="text-[10px] font-semibold text-white truncate">${it.name}</p>
+          <div class="flex items-center gap-1 mt-0.5">
+            <button onclick="chgCopy(${i},-1)" class="w-4 h-4 rounded bg-slate-700 text-[10px] font-bold">-</button>
+            <input type="number" min="0" max="200" value="${it.copies}" onchange="setCopy(${i}, +this.value)" class="w-7 bg-slate-900 border border-slate-600 rounded text-center text-[10px] text-blue-300 font-bold" />
+            <button onclick="chgCopy(${i},1)" class="w-4 h-4 rounded bg-slate-700 text-[10px] font-bold">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-1">
+        <button onclick="editBatch(${i})" class="text-[9px] bg-slate-700 py-0.5 rounded text-white">এডিট</button>
+        <button onclick="delBatch(${i})" class="text-[9px] bg-rose-900/60 py-0.5 rounded text-rose-200">বাদ দিন</button>
+      </div>
+    </div>`).join('') : '<p class="text-[10px] text-slate-500 text-center py-3">ছবি নেই।</p>';
+}
+function chgCopy(i, d) { batchItems[i].copies = Math.max(0, batchItems[i].copies + d); updateBatchUI(); renderPrintSheet(); }
+function setCopy(i, val) { batchItems[i].copies = Math.max(0, Math.min(200, Math.round(val || 0))); updateBatchUI(); renderPrintSheet(); }
+function delBatch(i) { batchItems.splice(i, 1); updateBatchUI(); renderPrintSheet(); }
+function clearBatch() { batchItems.length = 0; updateBatchUI(); renderPrintSheet(); }
+function editBatch(i) { el('presetSelect').value = el('batchPreset').value; state.preset = el('batchPreset').value; loadCanvasIntoEditor(batchItems[i].sourceCanvas, batchItems[i].id); switchTab('single'); }
+
+const PAPERS = { 'A4': [210,297], '4R': [101.6,152.4], '5R': [127,177.8], 'Letter': [215.9,279.4] };
+let generatedPages = [];
+
+function getSheetGridMetrics() {
+  const pk = el('paperSize').value, land = el('paperOrient').value === 'landscape';
+  let [pw, ph] = PAPERS[pk]; if (land) [pw, ph] = [ph, pw];
+  const pW = mmToPx(pw), pH = mmToPx(ph);
+  const mP = mmToPx(Math.max(0, el('sheetMargin').value === '' ? 2 : +el('sheetMargin').value));
+  const gP = mmToPx(Math.max(0, el('sheetGap').value === '' ? 1.5 : +el('sheetGap').value));
+  const pd = getPresetPx(el('batchPreset').value);
+  const cols = Math.max(1, Math.floor((pW - mP * 2 + gP) / (pd.w + gP)));
+  const rows = Math.max(1, Math.floor((pH - mP * 2 + gP) / (pd.h + gP)));
+  return { pk, pW, pH, mP, gP, pd, cols, rows, perPage: cols * rows };
+}
+
+function fillFullPage() {
+  if (!batchItems.length) return alert('আগে কমপক্ষে ১টি ছবি শিটে যোগ করুন!');
+  const { perPage } = getSheetGridMetrics(), totalNow = batchItems.reduce((s, it) => s + it.copies, 0);
+  if (batchItems.length === 1) batchItems[0].copies = perPage;
+  else {
+    const targetPages = Math.max(1, Math.ceil(totalNow / perPage));
+    let rem = targetPages * perPage - totalNow;
+    if (rem === 0 && totalNow < perPage) rem = perPage - totalNow;
+    let idx = 0;
+    while (rem > 0) { batchItems[idx % batchItems.length].copies++; rem--; idx++; }
+  }
+  updateBatchUI(); renderPrintSheet();
+}
+
+function renderPrintSheet() {
+  const con = el('sheetsContainer'); generatedPages = [];
+  const gm = getSheetGridMetrics();
+  el('sheetCapHint').textContent = `${gm.pk} পেজে সর্বোচ্চ ${gm.perPage}টি (${gm.cols}×${gm.rows}) ধরবে`;
+  const q = []; batchItems.forEach(it => { for (let c = 0; c < it.copies; c++) q.push(it.processedCanvas); });
+  if (!q.length) {
+    el('sheetInfoText').textContent = `মোট ছবি: 0 টি | ${gm.pk} পেজে সর্বোচ্চ ${gm.perPage}টি ধরবে`;
+    con.innerHTML = '<div class="text-center text-slate-400 py-12 space-y-2.5"><p class="text-xs"><b>☰ টুলস</b> থেকে একাধিক ছবি আপলোড করুন।</p><button onclick="openSidebar()" class="bg-blue-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl">📂 সেটিংস খুলুন</button></div>';
+    return;
+  }
+  const { pk, pW, pH, mP, gP, pd, cols, rows, perPage } = gm, cut = el('cutLines').checked, totP = Math.ceil(q.length / perPage);
+  con.innerHTML = '';
+  for (let p = 0; p < totP; p++) {
+    const pc = document.createElement('canvas'); pc.width = pW; pc.height = pH; const ctx = pc.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, pW, pH);
+    const sX = Math.max(mP, Math.round((pW - (cols * pd.w + (cols - 1) * gP)) / 2));
+    for (let i = 0; i < perPage; i++) {
+      const qi = p * perPage + i; if (qi >= q.length) break;
+      const x = sX + (i % cols) * (pd.w + gP), y = mP + Math.floor(i / cols) * (pd.h + gP);
+      ctx.drawImage(q[qi], x, y, pd.w, pd.h);
+      if (cut) { ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.strokeRect(x, y, pd.w, pd.h); }
+    }
+    generatedPages.push(pc);
+    const w = document.createElement('div'); w.className = 'w-full flex flex-col items-center gap-1';
+    w.innerHTML = `<span class="text-[11px] text-slate-400">পেজ ${p+1}/${totP} (${pk} - ${cols}×${rows} গ্রিড)</span>`;
+    const im = document.createElement('img'); im.src = pc.toDataURL('image/jpeg', 0.85); im.className = 'max-h-[58vh] w-auto rounded-lg shadow-2xl border border-slate-700 bg-white';
+    w.appendChild(im); con.appendChild(w);
+  }
+  el('sheetInfoText').textContent = `মোট ছবি: ${q.length} টি | পেজ: ${totP} টি (প্রতি পেজে ${perPage}টি ধরবে)`;
+}
+
+function downloadPrintSheets() {
+  if (!generatedPages.length) return alert('ডাউনলোড করার জন্য শিট নেই!');
+  generatedPages.forEach((c, i) => exportCanvasReliable(c, `passport-sheet-page-${i+1}.jpg`, 'image/jpeg', `⬇ প্রিন্ট শিট পেজ ${i+1} সেভ করুন`));
+}
+
+function printSheets() {
+  if (!generatedPages.length) return alert('প্রিন্ট করার জন্য শিট নেই!');
+  const p = el('printArea'); p.innerHTML = '';
+  generatedPages.forEach(c => { const i = document.createElement('img'); i.src = c.toDataURL('image/jpeg', 0.98); i.className = 'print-page-img'; p.appendChild(i); });
+  const inIframe = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+  if (inIframe) {
+    generatedPages[0].toBlob(blob => {
+      openSaveModal(blob, 'passport-sheet-print.jpg', 'image/jpeg', '🖨️ প্রিন্ট / সেভ করুন');
+      el('saveModalHint').innerHTML = 'Preview বক্সে সরাসরি প্রিন্ট বন্ধ থাকে। প্রিন্ট করতে <b>"🔗 আলাদা ট্যাবে খুলুন"</b> বা <b>"📤 শেয়ার / প্রিন্ট"</b> চাপুন!';
+    }, 'image/jpeg', 0.96);
+  } else setTimeout(() => window.print(), 150);
+}
+</script>
+</body>
+</html>
